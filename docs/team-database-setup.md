@@ -82,6 +82,13 @@ SQL changes are actually present and complete.
   rights.
 - `20261028023400_audit_user.sql`: audit log and authenticated-user logging
   function.
+- `20261206090000_customer_product_schema.sql`: `customer`, `product`, and
+  `price_hist` tables with validation constraints and delete-restricting
+  foreign keys.
+- `20261206090100_customer_product_views_search.sql`: `customer_active` and
+  `product_active` views, price-as-of functions, search functions, and indexes.
+- `20261206090200_seed_customer_product_demo.sql`: demo customers, products,
+  and price history (same rows as the browser prototype).
 
 All relevant tables enable Row Level Security. Review and add intentional
 policies before exposing table access to app clients. Do not expose a
@@ -101,6 +108,88 @@ ORDER BY table_name;
 ```
 
 Expected project tables from the migrations include `app_user`, `audit_log`,
-`module`, `password_reset_token`, `rights_catalogue`, `role`, and
-`user_permission`. A migration version marked applied does not by itself prove
+`customer`, `module`, `password_reset_token`, `price_hist`, `product`,
+`rights_catalogue`, `role`, and `user_permission`. A migration version marked applied does not by itself prove
 that SQL was executed; verify the schema if migrations were manually repaired.
+
+## Customer and product data
+
+Customers, products, and prices are soft-deleted: set `is_deleted = true`
+instead of running `DELETE`, so history and old sales stay valid.
+
+### Validation rules
+
+| Column | Allowed values |
+| --- | --- |
+| `customer.pay_terms` | `COD`, `Prepaid`, `Net 7`, `Net 15`, `Net 30`, `Net 45`, `Net 60`, `Net 90` |
+| `product.unit` | `unit`, `pc`, `pcs`, `set`, `box`, `pack`, `pair`, `roll`, `meter`, `kg`, `liter` |
+| `price_hist.unit_price` | greater than 0, two decimal places |
+
+Codes (`cust_no`, `prod_code`) have no leading or trailing spaces, are at most
+20 characters, and are unique regardless of case. Names, addresses, and
+descriptions cannot be blank. To allow a new pay term or unit, add a migration
+that drops and re-creates the matching `CHECK` constraint.
+
+### Child-record delete checks
+
+`price_hist` references `product` with `ON DELETE RESTRICT`, so a product that
+has price history cannot be hard-deleted. When the sales tables are added,
+their foreign keys to `customer` and `product` must also use
+`ON DELETE RESTRICT`; `supabase/tests/customer_product.test.sql` fails if any
+foreign key to these tables uses `CASCADE`, `SET NULL`, or `SET DEFAULT`.
+
+### Active views
+
+- `customer_active`: customers that are not soft-deleted.
+- `product_active`: products that are not soft-deleted, with `current_price`
+  and `price_eff_date` as of today.
+
+Both views use `security_invoker`, so the caller's RLS policies apply.
+
+### Price as of a date
+
+```sql
+-- One product
+SELECT public.product_price_as_of('P-001', DATE '2026-05-31');  -- 1249.99
+
+-- Every product
+SELECT * FROM public.product_prices_as_of(DATE '2026-03-01');
+```
+
+The price is the latest non-deleted `price_hist` row whose `eff_date` is on or
+before the date. `product_price_as_of` returns `NULL` when there is no price
+yet; `product_prices_as_of` leaves those products out.
+
+### Search
+
+`search_customers(query, include_deleted)` and
+`search_products(query, include_deleted)` do a case-insensitive "contains"
+search across every column the app shows. From the app:
+
+```js
+const { data } = await supabase.rpc('search_customers', { p_query: 'pixel' });
+```
+
+Each table has a generated `search_text` column with one `pg_trgm` GIN index.
+Trigram indexes only help for search terms of three or more characters.
+
+To check search performance on real data, run in the SQL Editor:
+
+```sql
+EXPLAIN ANALYZE
+SELECT cust_no FROM public.customer WHERE search_text ILIKE '%pixel%';
+
+EXPLAIN ANALYZE
+SELECT unit_price FROM public.price_hist
+WHERE prod_code = 'P-001' AND NOT is_deleted AND eff_date <= current_date
+ORDER BY eff_date DESC LIMIT 1;
+```
+
+With only demo data, Postgres correctly prefers a sequential scan. Expect
+`Bitmap Index Scan on customer_search_text_trgm_idx` and an index scan on
+`price_hist_active_lookup_idx` once the tables hold a few thousand rows.
+
+### Access
+
+These tables have RLS enabled and no policies yet, so the app's `anon` and
+`authenticated` roles cannot read or write them until policies are added.
