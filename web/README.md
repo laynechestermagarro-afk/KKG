@@ -1,5 +1,20 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Sprint 1 setup
+
+1. Create a Supabase project and copy the project URL and publishable key.
+2. Copy `.env.example` to `.env.local` and fill in the Supabase values.
+3. Set `SUPABASE_DB_URL` for direct migration execution, for example:
+
+```sh
+export SUPABASE_DB_URL='postgresql://postgres:[PASSWORD]@db.[PROJECT].supabase.co:5432/postgres'
+npm run db:migrate
+```
+
+The migration creates role, app user, module, rights, user permission, password reset token, and audit log tables. It seeds all five modules and the 36 per-action rights.
+
+No Docker is required. Install PostgreSQL's `psql` CLI before running migrations.
+
 ## Getting Started
 
 First, run the development server:
