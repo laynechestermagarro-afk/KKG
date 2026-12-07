@@ -1,69 +1,286 @@
-import Image from "next/image";
+"use client";
+
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+
+type Role = "Superadmin" | "Admin" | "User";
+type ModuleName =
+  | "Dashboard"
+  | "Customers"
+  | "Products"
+  | "Human Resources"
+  | "Sales"
+  | "Reports"
+  | "User Management"
+  | "System Settings";
+
+type Customer = {
+  code: string;
+  name: string;
+  address: string;
+  terms: string;
+  status: "Active" | "Inactive";
+  stamp: string;
+};
+
+
+const navItems: { label: ModuleName; icon: string }[] = [
+  { label: "Dashboard", icon: "grid" },
+  { label: "Customers", icon: "users" },
+  { label: "Products", icon: "box" },
+  { label: "Human Resources", icon: "briefcase" },
+  { label: "Sales", icon: "cart" },
+  { label: "Reports", icon: "chart" },
+  { label: "User Management", icon: "shield" },
+  { label: "System Settings", icon: "settings" },
+];
+
+function Icon({ name, size = 18 }: { name: string; size?: number }) {
+  const paths: Record<string, ReactNode> = {
+    grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
+    users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
+    box: <><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></>,
+    briefcase: <><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16M2 12h20"/></>,
+    cart: <><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></>,
+    chart: <><path d="M3 3v18h18"/><path d="m7 16 4-4 4 3 5-8"/></>,
+    shield: <><path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V5l8-3 8 3Z"/><path d="m9 12 2 2 4-4"/></>,
+    settings: <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-2.83 2.83-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21h-4v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06-2.83-2.83.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3v-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06 2.83-2.83.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3h4v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06 2.83 2.83-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21v4h-.09A1.65 1.65 0 0 0 19.4 15Z"/></>,
+  };
+
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
+
+function StatusBadge({ status }: { status: "Active" | "Inactive" }) {
+  return <span className={`inline-flex rounded-full px-2 py-1 text-[9px] font-bold ${status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{status}</span>;
+}
 
 export default function Home() {
+  const router = useRouter();
+  const [role, setRole] = useState<Role>("Superadmin");
+  const [activeModule, setActiveModule] = useState<ModuleName>("Dashboard");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [customerTab, setCustomerTab] = useState<"Active" | "Inactive" | "All">("Active");
+  const [customerModal, setCustomerModal] = useState<Customer | null>(null);
+  const [isAddingCustomer, setIsAddingCustomer] = useState(false);
+  const [hrTab, setHrTab] = useState("Employees");
+  const [rightsModal, setRightsModal] = useState<string | null>(null);
+  const [userModal, setUserModal] = useState(false);
+  const [managedUsers, setManagedUsers] = useState([
+    { name: "Alex Rivera", email: "alex@hope.local", role: "User", status: "Active", pending: false },
+    { name: "Lisa Park", email: "lisa@hope.local", role: "Admin", status: "Active", pending: false },
+    { name: "Juan Reyes", email: "juan@hope.local", role: "User", status: "Blocked", pending: false },
+    { name: "Maya Santos", email: "maya@hope.local", role: "User", status: "Active", pending: true },
+  ]);
+  const [customers, setCustomers] = useState<Customer[]>([
+    { code: "C-001", name: "Acme Corporation", address: "123 Main St, Metro City", terms: "Net 30", status: "Active", stamp: "CREATED system 2026-10-01 9:00 AM" },
+    { code: "C-002", name: "Globex Industries", address: "456 Oak Ave, Harbor Town", terms: "Net 45", status: "Active", stamp: "EDITED admin 2026-10-13 1:01 PM" },
+    { code: "C-003", name: "Soylent LLC", address: "789 Pine Rd, Silicon Valley", terms: "COD", status: "Active", stamp: "CREATED system 2026-10-01 9:00 AM" },
+    { code: "C-004", name: "Initech", address: "200 Park Avenue, New York", terms: "Prepaid", status: "Inactive", stamp: "DELETED user2 2026-10-13 1:01 PM" },
+  ]);
+
+  const visibleItems = role === "Superadmin"
+    ? navItems
+    : role === "Admin"
+      ? navItems.filter((item) => item.label !== "System Settings")
+      : navItems.filter((item) => ["Dashboard", "Customers", "Products", "Sales", "Reports"].includes(item.label));
+
+  const visibleCustomers = useMemo(() => customers.filter((customer) => {
+    if (role === "User" && customer.status !== "Active") return false;
+    if (customerTab !== "All" && role !== "User" && customer.status !== customerTab) return false;
+    const haystack = `${customer.code} ${customer.name} ${customer.address} ${customer.terms}`.toLowerCase();
+    return haystack.includes(customerQuery.toLowerCase());
+  }), [customers, customerQuery, customerTab, role]);
+
+  function selectModule(module: ModuleName) {
+    setActiveModule(module);
+    setSidebarOpen(false);
+  }
+
+  function saveCustomer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const record: Customer = {
+      code: String(form.get("code")),
+      name: String(form.get("name")),
+      address: String(form.get("address")),
+      terms: String(form.get("terms")),
+      status: "Active",
+      stamp: `${customerModal ? "EDITED" : "CREATED"} ${role === "Superadmin" ? "system" : "admin"} 2026-10-13 1:01 PM`,
+    };
+    if (customerModal) {
+      setCustomers((current) => current.map((customer) => customer.code === customerModal.code ? record : customer));
+    } else {
+      setCustomers((current) => [record, ...current]);
+    }
+    setCustomerModal(null);
+    setIsAddingCustomer(false);
+  }
+
+  function toggleCustomer(customer: Customer) {
+    setCustomers((current) => current.map((item) => item.code === customer.code
+      ? { ...item, status: item.status === "Active" ? "Inactive" : "Active", stamp: `${item.status === "Active" ? "DELETED" : "RESTORED"} admin 2026-10-13 1:01 PM` }
+      : item));
+  }
+
+  const kpis = [
+    { label: "Customers", value: "1,248", change: "+12.5%", icon: "users", color: "bg-blue-50 text-blue-600" },
+    { label: "Products", value: "386", change: "+8.2%", icon: "box", color: "bg-violet-50 text-violet-600" },
+    { label: "Open Orders", value: "94", change: "+5.4%", icon: "cart", color: "bg-amber-50 text-amber-600" },
+    { label: "Revenue", value: "$84.2k", change: "+18.7%", icon: "chart", color: "bg-emerald-50 text-emerald-600" },
+  ];
+
+  const activity = [
+    { ref: "T-1024", customer: "Acme Corporation", detail: "Industrial supplies", amount: "$8,450", status: "Completed", time: "10 min ago" },
+    { ref: "T-1023", customer: "Globex Industries", detail: "Hardware components", amount: "$4,280", status: "Processing", time: "28 min ago" },
+    { ref: "T-1022", customer: "Soylent Corporation", detail: "Office equipment", amount: "$2,145", status: "Completed", time: "1 hr ago" },
+    { ref: "T-1021", customer: "Initech", detail: "Safety products", amount: "$980", status: "Pending", time: "2 hrs ago" },
+  ];
+
+  function renderDashboard() {
+    return (
+      <div className="p-4 md:p-7 max-w-[1500px] mx-auto">
+        <section className="relative overflow-hidden rounded-[16px] bg-gradient-to-r from-[#6262d9] via-[#7774f6] to-[#73bfb4] px-6 md:px-8 py-7 text-white shadow-[0_14px_35px_rgba(91,91,177,.16)]">
+          <div className="relative z-10">
+            <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/65">Monday, October 13</div>
+            <div className="mt-2 text-[19px] md:text-[23px] font-bold tracking-tight">Welcome back, Alex Rivera</div>
+            <p className="mt-1.5 text-[12px] text-white/75">Here&apos;s what&apos;s happening with your business today.</p>
+          </div>
+          <div className="absolute -right-10 -top-16 h-44 w-44 rounded-full border-[32px] border-white/[0.07]" />
+        </section>
+        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mt-5">
+          {kpis.map((item) => (
+            <article key={item.label} className="bg-white border border-[#e8eaf0] rounded-[14px] p-5 flex items-center justify-between shadow-[0_8px_28px_rgba(30,41,59,.045)]">
+              <div><div className="text-[10px] uppercase tracking-[0.12em] font-bold text-slate-400">{item.label}</div><div className="text-[24px] font-bold text-slate-800 mt-1">{item.value}</div><div className="text-[10px] text-emerald-600 font-bold mt-1">{item.change} <span className="text-slate-400 font-normal">from last month</span></div></div>
+              <div className={`w-11 h-11 rounded-lg flex items-center justify-center ${item.color}`}><Icon name={item.icon} size={21}/></div>
+            </article>
+          ))}
+        </section>
+        <section className="grid grid-cols-1 xl:grid-cols-[1fr_280px] gap-5 mt-5">
+          <article className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100"><h2 className="text-[14px] font-bold text-slate-800">Recent Orders</h2><button onClick={() => selectModule("Sales")} className="text-[11px] font-bold text-[#7774f6]">View all</button></div>
+            <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left"><thead><tr className="h-10 bg-slate-50/70 text-[9px] uppercase tracking-[0.08em] text-slate-400"><th className="px-5">Transaction</th><th className="px-3">Customer</th><th className="px-3">Details</th><th className="px-3">Amount</th><th className="px-3">Status</th><th className="px-5">Time</th></tr></thead><tbody>{activity.map((row) => <tr key={row.ref} className="h-[58px] border-t border-slate-100 text-[11px]"><td className="px-5 font-bold text-[#2f73df]">{row.ref}</td><td className="px-3 font-semibold">{row.customer}</td><td className="px-3 text-slate-500">{row.detail}</td><td className="px-3 font-bold">{row.amount}</td><td className="px-3"><span className={`inline-flex rounded-full px-2 py-1 text-[9px] font-bold ${row.status === "Completed" ? "bg-emerald-50 text-emerald-700" : row.status === "Processing" ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-700"}`}>{row.status}</span></td><td className="px-5 text-slate-400">{row.time}</td></tr>)}</tbody></table></div>
+          </article>
+          <aside className="bg-white border border-[#e8eaf0] rounded-[14px] p-5 shadow-[0_8px_28px_rgba(30,41,59,.045)]"><h2 className="text-[14px] font-bold text-slate-800">Quick Actions</h2><div className="mt-4 space-y-2">{[["users","Add Customer","Customers"],["box","Add Product","Products"],["cart","Create Sale","Sales"],["chart","Generate Report","Reports"]].map(([icon,label,module]) => <button key={label} onClick={() => selectModule(module as ModuleName)} className="w-full h-11 px-3.5 rounded-[10px] border border-[#eceef3] flex items-center gap-3 text-[11.5px] font-semibold text-slate-600 hover:border-[#7774f6]/35 hover:bg-[#7774f6]/[0.04] hover:text-[#6262d9]"><Icon name={icon} size={15}/>{label}</button>)}</div></aside>
+        </section>
+      </div>
+    );
+  }
+
+  function renderCustomers() {
+    return (
+      <div className="p-4 md:p-7 max-w-[1500px] mx-auto">
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100">
+            <h1 className="text-[14px] font-bold text-slate-800">Customer Management</h1>
+            <button onClick={() => setIsAddingCustomer(true)} className="h-9 px-3.5 rounded-[9px] bg-[#7774f6] text-white text-[11px] font-bold shadow-[0_6px_16px_rgba(119,116,246,.18)] hover:bg-[#6262d9]">+ Add Customer</button>
+          </div>
+          <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            {role !== "User" ? <div className="flex rounded-[9px] border border-slate-200 p-1">{(["Active","Inactive","All"] as const).map((tab) => { const count = tab === "All" ? customers.length : customers.filter((c) => c.status === tab).length; return <button key={tab} onClick={() => setCustomerTab(tab)} className={`h-7 px-3 rounded-[6px] text-[10px] font-bold ${customerTab === tab ? "bg-[#7774f6]/10 text-[#6262d9]" : "text-slate-500"}`}>{tab} <span className="ml-1 opacity-70">{count}</span></button>; })}</div> : <div />}
+            <input value={customerQuery} onChange={(event) => setCustomerQuery(event.target.value)} placeholder="Search customers..." className="h-8 w-full sm:w-56 rounded-md border border-slate-200 px-3 text-[11px] outline-none focus:border-blue-400" />
+          </div>
+          <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left"><thead><tr className="h-10 bg-slate-50 text-[9px] uppercase tracking-[0.08em] text-slate-400"><th className="px-5">Customer No.</th><th className="px-3">Customer Name</th><th className="px-3">Address</th><th className="px-3">Pay Terms</th>{role !== "User" && <><th className="px-3">Status</th><th className="px-3">Stamp</th></>}<th className="px-5">Actions</th></tr></thead><tbody>{visibleCustomers.map((customer) => <tr key={customer.code} className={`h-[58px] border-t border-slate-100 text-[11px] ${customer.status === "Inactive" ? "bg-slate-50 text-slate-400" : ""}`}><td className="px-5 font-bold text-slate-600">{customer.code}</td><td className="px-3 font-semibold">{customer.name}</td><td className="px-3 text-slate-500">{customer.address}</td><td className="px-3 text-slate-500">{customer.terms}</td>{role !== "User" && <><td className="px-3"><StatusBadge status={customer.status}/></td><td className="px-3 max-w-40 text-[9px] leading-4 text-slate-400">{customer.stamp}</td></>}<td className="px-5"><div className="flex gap-2"><button onClick={() => setCustomerModal(customer)} className="font-bold text-[#2f73df]">Edit</button>{role !== "User" && <button onClick={() => toggleCustomer(customer)} className={`font-bold ${customer.status === "Active" ? "text-red-500" : "text-emerald-600"}`}>{customer.status === "Active" ? "Delete" : "Restore"}</button>}</div></td></tr>)}</tbody></table></div>
+        </div>
+        {(customerModal || isAddingCustomer) && <div className="fixed inset-0 z-50 bg-slate-950/35 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) { setCustomerModal(null); setIsAddingCustomer(false); } }}><form onSubmit={saveCustomer} className="w-full max-w-md rounded-lg bg-white shadow-xl border border-slate-200"><div className="h-14 px-5 border-b border-slate-100 flex items-center justify-between"><h2 className="text-[13px] font-bold">{customerModal ? "Edit Customer" : "Add Customer"}</h2><button type="button" onClick={() => { setCustomerModal(null); setIsAddingCustomer(false); }} className="text-slate-400">x</button></div><div className="p-5 grid grid-cols-1 gap-4"><label className="text-[10px] font-bold text-slate-500">Customer No.<input name="code" required defaultValue={customerModal?.code ?? `C-${String(customers.length + 1).padStart(3,"0")}`} disabled={!!customerModal} className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-[11px] disabled:bg-slate-50"/></label><label className="text-[10px] font-bold text-slate-500">Customer Name<input name="name" required defaultValue={customerModal?.name} className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-[11px]"/></label><label className="text-[10px] font-bold text-slate-500">Address<input name="address" defaultValue={customerModal?.address} className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-[11px]"/></label><label className="text-[10px] font-bold text-slate-500">Payment Terms<select name="terms" defaultValue={customerModal?.terms ?? "Net 30"} className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-[11px]"><option>Net 30</option><option>Net 45</option><option>COD</option><option>Prepaid</option></select></label></div><div className="h-14 px-5 border-t border-slate-100 flex items-center justify-end gap-2"><button type="button" onClick={() => { setCustomerModal(null); setIsAddingCustomer(false); }} className="h-8 px-3 rounded-md border border-slate-200 text-[11px] font-bold text-slate-500">Cancel</button><button type="submit" className="h-8 px-4 rounded-md bg-[#2f73df] text-white text-[11px] font-bold">Save</button></div></form></div>}
+      </div>
+    );
+  }
+
+  function renderSimpleModule() {
+    const content: Record<Exclude<ModuleName, "Dashboard" | "Customers">, { title: string; columns: string[]; rows: string[][] }> = {
+      "Products": { title: "Product Management", columns: ["Product Code","Description","Unit","Current Price","Actions"], rows: [["P-001","Industrial Widget A","pcs","$13.75","Prices  Edit  Delete"],["P-002","Steel Bracket Heavy","pcs","$48.50","Prices  Edit  Delete"],["P-003","Lubricant 01 SL","can","$28.00","Prices  Edit  Delete"],["P-004","Copper Wire 2.5mm","meter","—","Prices  Edit  Delete"]] },
+      "Human Resources": { title: "Human Resources", columns: ["Employee","Department","Job","Status","Actions"], rows: [["E-001 · Juan Reyes","Engineering","Software Engineer","Active","History  Edit"],["E-002 · Maria Santos","Sales","Sales Executive","Active","History  Edit"],["E-003 · Lea Cruz","Finance","Accountant","Active","History  Edit"]] },
+      "Sales": { title: "Sales Management", columns: ["Transaction","Customer","Sales Date","Employee","Total","Actions"], rows: [["T-001","Acme Corporation","2026-10-01","Juan Reyes","$234.50","Details  Edit"],["T-002","Globex Industries","2026-10-02","Maria Santos","$510.00","Details  Edit"],["T-003","Soylent LLC","2026-10-03","Juan Reyes","$140.00","Details  Edit"]] },
+      "Reports": { title: "Reports", columns: ["Report","Description","Action"], rows: [["Top Customers","Who buys the most?","Print  Save PDF"],["Product Master List","Products and current prices","Print  Save PDF"],["Top Products","Top products by sales amount","Print  Save PDF"],["Active Employees","Employees currently working","Print  Save PDF"]] },
+      "User Management": { title: "User Management", columns: ["Name","Email","Role","Status","Actions"], rows: [["Alex Rivera","alex@hope.local","User","Active","Block  Rights  Edit"],["Lisa Park","lisa@hope.local","Admin","Active","—"],["Juan Reyes","juan@hope.local","User","Blocked","Unblock  Rights  Edit"]] },
+      "System Settings": { title: "System Settings", columns: ["Setting","Value","Action"], rows: [["Organization","Hope, Inc.","Edit"],["Currency","USD","Edit"],["Audit Logging","Enabled","Edit"]] },
+    };
+    const page = content[activeModule as Exclude<ModuleName, "Dashboard" | "Customers">];
+
+    if (activeModule === "User Management") {
+      return (
+        <div className="p-4 md:p-7 max-w-[1500px] mx-auto">
+          <div className="bg-white border border-[#e8eaf0] rounded-[14px] overflow-hidden">
+            <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100">
+              <h1 className="text-[14px] font-bold text-slate-800">User Management</h1>
+              {(role === "Superadmin" || role === "Admin") && (
+                <button onClick={() => setUserModal(true)} className="h-9 px-3.5 rounded-[9px] bg-[#7774f6] text-white text-[11px] font-bold shadow-[0_6px_16px_rgba(119,116,246,.18)]">+ Add User</button>
+              )}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left">
+                <thead><tr className="h-10 bg-slate-50 text-[9px] uppercase tracking-[0.08em] text-slate-400"><th className="px-5">Name</th><th className="px-3">Email</th><th className="px-3">Role</th><th className="px-3">Status</th><th className="px-5">Actions</th></tr></thead>
+                <tbody>{managedUsers.filter((user) => role === "Superadmin" || user.role !== "Superadmin").map((user) => (
+                  <tr key={user.email} className="h-[58px] border-t border-slate-100 text-[11px]">
+                    <td className="px-5 font-bold text-slate-700">{user.name}</td>
+                    <td className="px-3 text-slate-500">{user.email}</td>
+                    <td className="px-3"><span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-600">{user.role}</span></td>
+                    <td className="px-3"><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${user.pending ? "bg-amber-50 text-amber-700" : user.status === "Blocked" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}>{user.pending ? "Pending" : user.status}</span></td>
+                    <td className="px-5"><div className="flex gap-3">
+                      {user.pending ? <button onClick={() => setManagedUsers((current) => current.map((item) => item.email === user.email ? { ...item, pending: false, status: "Active" } : item))} className="font-bold text-emerald-600">Approve</button> : <button onClick={() => setManagedUsers((current) => current.map((item) => item.email === user.email ? { ...item, status: item.status === "Active" ? "Blocked" : "Active" } : item))} className={`font-bold ${user.status === "Active" ? "text-red-500" : "text-emerald-600"}`}>{user.status === "Active" ? "Block" : "Unblock"}</button>}
+                      {role === "Superadmin" && <button onClick={() => setRightsModal(user.email)} className="font-bold text-[#6262d9]">Rights</button>}
+                      {role === "Admin" && user.role === "User" && <button onClick={() => setRightsModal(user.email)} className="font-bold text-[#6262d9]">Rights</button>}
+                    </div></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </div>
+
+          {userModal && (
+            <div className="fixed inset-0 z-50 bg-slate-950/35 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setUserModal(false); }}>
+              <form onSubmit={(event) => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                setManagedUsers((current) => [...current, { name: String(form.get("name")), email: String(form.get("email")), role: String(form.get("role")) as "User" | "Admin", status: "Active", pending: false }]);
+                setUserModal(false);
+              }} className="w-full max-w-md rounded-[14px] bg-white shadow-xl border border-slate-200">
+                <div className="h-14 px-5 border-b border-slate-100 flex items-center justify-between"><h2 className="text-[13px] font-bold">Add User</h2><button type="button" onClick={() => setUserModal(false)} className="text-slate-400">x</button></div>
+                <div className="p-5 grid gap-4">
+                  <label className="text-[10px] font-bold text-slate-500">Full Name<input name="name" required className="mt-1 h-9 w-full rounded-[8px] border border-slate-200 px-3 text-[11px]"/></label>
+                  <label className="text-[10px] font-bold text-slate-500">Email<input name="email" type="email" required className="mt-1 h-9 w-full rounded-[8px] border border-slate-200 px-3 text-[11px]"/></label>
+                  <label className="text-[10px] font-bold text-slate-500">Role<select name="role" className="mt-1 h-9 w-full rounded-[8px] border border-slate-200 px-3 text-[11px]"><option>User</option>{role === "Superadmin" && <option>Admin</option>}</select></label>
+                </div>
+                <div className="h-14 px-5 border-t border-slate-100 flex items-center justify-end gap-2"><button type="button" onClick={() => setUserModal(false)} className="h-8 px-3 rounded-[8px] border border-slate-200 text-[11px] font-bold text-slate-500">Cancel</button><button type="submit" className="h-8 px-4 rounded-[8px] bg-[#7774f6] text-white text-[11px] font-bold">Save</button></div>
+              </form>
+            </div>
+          )}
+
+          {rightsModal && (
+            <div className="fixed inset-0 z-50 bg-slate-950/35 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setRightsModal(null); }}>
+              <div className="w-full max-w-[620px] max-h-[90vh] overflow-y-auto rounded-[14px] bg-white shadow-xl border border-slate-200">
+                <div className="h-14 px-5 border-b border-slate-100 flex items-center justify-between"><div><h2 className="text-[13px] font-bold">Rights</h2><p className="text-[9px] text-slate-400">{rightsModal}</p></div><button onClick={() => setRightsModal(null)} className="text-slate-400">x</button></div>
+                <div className="p-5 space-y-4">
+                  {["Customer","Product","Human Resources","Sales","Reports"].map((module) => (
+                    <div key={module} className="rounded-[10px] border border-slate-200 p-4">
+                      <div className="flex items-center justify-between mb-3"><label className="flex items-center gap-2 text-[11px] font-bold"><input type="checkbox" defaultChecked={module === "Customer" || module === "Reports"} />{module}</label><button className="text-[9px] font-bold text-[#6262d9]" onClick={() => setRightsModal(rightsModal)}>All / None</button></div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[10px] text-slate-600">
+                        {(module === "Customer" ? ["Add Customer","Edit Customer","Delete Customer"] : module === "Product" ? ["Add Product","Edit Product","Delete Product","Add Price","Edit Price","Delete Price"] : module === "Human Resources" ? ["Add Job","Edit Job","Delete Job","Add Department","Edit Department","Delete Department","Add Employee","Edit Employee","Delete Employee","View Job History","Add Job History","Edit Job History","Delete Job History"] : module === "Sales" ? ["Add Sale","Edit Sale","Delete Sale","View Sale Detail","Add Sale Detail","Edit Sale Detail","Delete Sale Detail"] : ["Top Customers","Product Master List","Top Products","Active Employees","All Employees","Employee Job History","Top Sales"]).map((right) => <label key={right} className="flex items-center gap-2"><input type="checkbox" defaultChecked={right.includes("View") || right.includes("Top") || right.includes("Master") || right.includes("Active") || right.includes("All")}/> {right}</label>)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="h-14 px-5 border-t border-slate-100 flex items-center justify-end gap-2"><button onClick={() => setRightsModal(null)} className="h-8 px-3 rounded-[8px] border border-slate-200 text-[11px] font-bold text-slate-500">Cancel</button><button onClick={() => setRightsModal(null)} className="h-8 px-4 rounded-[8px] bg-[#7774f6] text-white text-[11px] font-bold">Save Rights</button></div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+    return <div className="p-4 md:p-7 max-w-[1500px] mx-auto"><div className="bg-white border border-slate-200 rounded-lg overflow-hidden"><div className="h-16 px-5 flex items-center justify-between border-b border-slate-100"><h1 className="text-[14px] font-bold text-slate-800">{page.title}</h1>{activeModule !== "Reports" && activeModule !== "System Settings" && <button className="h-9 px-3 rounded-md bg-[#2f73df] text-white text-[11px] font-bold">+ {activeModule === "Sales" ? "New Sale" : `Add ${activeModule === "Human Resources" ? "Employee" : "Item"}`}</button>}</div>{activeModule === "Human Resources" && <div className="px-5 h-12 flex items-end gap-6 border-b border-slate-100">{["Employees","Jobs","Departments"].map((name) => <button key={name} onClick={() => setHrTab(name)} className={`h-10 border-b-2 text-[11px] font-bold ${hrTab === name ? "border-[#2f73df] text-[#2f73df]" : "border-transparent text-slate-500"}`}>{name}</button>)}</div>}<div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left"><thead><tr className="h-10 bg-slate-50 text-[9px] uppercase tracking-[0.08em] text-slate-400">{page.columns.map((column) => <th key={column} className="px-5">{column}</th>)}</tr></thead><tbody>{page.rows.map((row) => <tr key={row[0]} className="h-[58px] border-t border-slate-100 text-[11px]">{row.map((cell,index) => <td key={`${row[0]}-${index}`} className={`px-5 ${index === 0 ? "font-bold text-slate-700" : "text-slate-500"}`}>{cell}</td>)}</tr>)}</tbody></table></div></div></div>;
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <main className="min-h-screen bg-[#f5f6fa] font-sans text-[#1e293b]">
+      <aside className={`fixed inset-y-0 left-0 z-40 w-[236px] bg-[#151a2d] text-slate-300 transition-transform lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        <div className="h-[76px] flex items-center px-6 border-b border-white/[0.06]"><div className="w-10 h-10 rounded-[12px] bg-gradient-to-br from-[#7774f6] to-[#5a57dd] text-white flex items-center justify-center font-black mr-3 shadow-[0_8px_24px_rgba(119,116,246,.28)]">H</div><div><div className="text-[14px] font-bold text-white leading-tight">Hope, Inc. ERP</div><div className="text-[9px] uppercase tracking-[0.2em] text-[#9ba3b8] mt-1.5">Business system</div></div></div>
+        <nav className="py-5 px-4 space-y-1.5">{visibleItems.map((item) => <button key={item.label} onClick={() => selectModule(item.label)} className={`w-full h-11 px-3.5 rounded-[10px] flex items-center gap-3 text-[12.5px] text-left transition-all ${activeModule === item.label ? "bg-[#7774f6] text-white shadow-[0_8px_20px_rgba(119,116,246,.18)]" : "text-[#aab1c3] hover:bg-white/[0.055] hover:text-white"}`}><Icon name={item.icon} size={17}/><span>{item.label}</span></button>)}</nav>
+      </aside>
+      {sidebarOpen && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-slate-950/30 lg:hidden" onClick={() => setSidebarOpen(false)} />}
+      <section className="lg:ml-[236px] min-h-screen">
+        <header className="h-[76px] bg-white/95 backdrop-blur border-b border-[#eceef3] px-5 md:px-8 flex items-center justify-between"><div className="flex items-center gap-3"><button aria-label="Open navigation" className="lg:hidden w-9 h-9 rounded-[9px] border border-slate-200 flex items-center justify-center" onClick={() => setSidebarOpen(true)}><Icon name="grid" size={16}/></button><div><div className="text-[9px] uppercase tracking-[0.18em] text-slate-400 font-bold">Workspace</div><div className="text-[14px] font-bold text-slate-800 mt-0.5">{activeModule}</div></div></div><div className="flex items-center gap-3"><button aria-label="Notifications" className="w-9 h-9 rounded-full border border-[#eceef3] text-slate-500 flex items-center justify-center hover:bg-slate-50"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></button><select value={role} onChange={(event) => { setRole(event.target.value as Role); if (event.target.value === "User" && activeModule === "System Settings") setActiveModule("Dashboard"); }} className="hidden sm:block h-9 rounded-[9px] border border-[#e8eaf0] bg-white px-2.5 text-[11px] font-semibold text-slate-600 outline-none"><option>Superadmin</option><option>Admin</option><option>User</option></select><button title="Sign out" aria-label="Sign out" onClick={() => { localStorage.removeItem("hope_session"); router.push("/login"); }} className="w-10 h-10 rounded-full bg-[#ebeafe] text-[#6262d9] ring-4 ring-[#f6f6fb] flex items-center justify-center text-[11px] font-bold">AR</button></div></header>
+        {activeModule === "Dashboard" ? renderDashboard() : activeModule === "Customers" ? renderCustomers() : renderSimpleModule()}
+      </section>
+    </main>
   );
 }
