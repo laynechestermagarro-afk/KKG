@@ -139,29 +139,43 @@ export default function Home() {
 
   function renderDashboard() {
     return (
-      <div className="p-4 md:p-7 max-w-[1500px] mx-auto">
-        <section className="relative overflow-hidden rounded-[16px] bg-gradient-to-r from-[#1d4ed8] via-[#2563eb] to-[#14b8a6] px-6 md:px-8 py-7 text-white shadow-[0_14px_35px_rgba(37,99,235,.16)]">
-          <div className="relative z-10">
-            <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/65">Monday, October 13</div>
-            <div className="mt-2 text-[19px] md:text-[23px] font-bold tracking-tight">Welcome back, Alex Rivera</div>
-            <p className="mt-1.5 text-[12px] text-white/75">Here&apos;s what&apos;s happening with your business today.</p>
+      <div className="mx-auto max-w-[1500px] space-y-6 p-5 md:p-8">
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <div className="mb-2 inline-flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#0f766e]"><span className="h-1.5 w-1.5 rounded-full bg-[#14b8a6]"/>Business snapshot</div>
+            <h1 className="text-[25px] font-bold tracking-tight text-slate-900 md:text-[28px]">Good morning, Alex</h1>
+            <p className="mt-1.5 text-[11px] text-slate-500">A clear view of your operations, activity, and performance.</p>
           </div>
-          <div className="absolute -right-10 -top-16 h-44 w-44 rounded-full border-[32px] border-white/[0.07]" />
+          <div className="flex gap-2">
+            <button onClick={() => selectModule("Sales")} className="inline-flex h-9 items-center gap-2 rounded-[9px] border border-slate-200 bg-white px-3 text-[10px] font-bold text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,.03)] transition hover:border-blue-200 hover:bg-blue-50/50 hover:text-blue-700"><Icon name="cart" size={14}/>View orders</button>
+            <button onClick={() => selectModule("Reports")} className="inline-flex h-9 items-center gap-2 rounded-[9px] bg-[#2563eb] px-3.5 text-[10px] font-bold text-white shadow-[0_5px_13px_rgba(37,99,235,.16)] transition hover:bg-[#1d4ed8]"><Icon name="chart" size={14}/>View reports</button>
+          </div>
         </section>
-        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mt-5">
+
+        <section aria-labelledby="dashboard-kpi-heading">
+          <div className="mb-3 flex items-center justify-between gap-3"><h2 id="dashboard-kpi-heading" className="text-[11px] font-bold text-slate-700">Key indicators</h2><span className="text-[9px] text-slate-400">Compared with last month</span></div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {kpis.map((item) => (
-            <article key={item.label} className="bg-white border border-[#e8eaf0] rounded-[14px] p-5 flex items-center justify-between shadow-[0_8px_28px_rgba(30,41,59,.045)]">
-              <div><div className="text-[10px] uppercase tracking-[0.12em] font-bold text-slate-400">{item.label}</div><div className="text-[24px] font-bold text-slate-800 mt-1">{item.value}</div><div className="text-[10px] text-emerald-600 font-bold mt-1">{item.change} <span className="text-slate-400 font-normal">from last month</span></div></div>
-              <div className={`w-11 h-11 rounded-lg flex items-center justify-center ${item.color}`}><Icon name={item.icon} size={21}/></div>
+            <article key={item.label} className="flex items-start justify-between rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)] transition hover:border-slate-300 md:p-5">
+              <div><div className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400">{item.label}</div><div className="mt-1.5 text-[23px] font-bold tracking-tight text-slate-900">{item.value}</div><div className="mt-1.5 inline-flex items-center gap-1 text-[9px] font-semibold text-emerald-700"><span aria-hidden="true">↗</span>{item.change}<span className="font-normal text-slate-400">vs last month</span></div></div>
+              <div className={`flex h-9 w-9 items-center justify-center rounded-[10px] ${item.color}`}><Icon name={item.icon} size={17}/></div>
             </article>
           ))}
+          </div>
         </section>
-        <section className="grid grid-cols-1 xl:grid-cols-[1fr_280px] gap-5 mt-5">
-          <article className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100"><h2 className="text-[14px] font-bold text-slate-800">Recent Orders</h2><button onClick={() => selectModule("Sales")} className="text-[11px] font-bold text-[#2563eb]">View all</button></div>
-            <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left"><thead><tr className="h-10 bg-slate-50/70 text-[9px] uppercase tracking-[0.08em] text-slate-400"><th className="px-5">Transaction</th><th className="px-3">Customer</th><th className="px-3">Details</th><th className="px-3">Amount</th><th className="px-3">Status</th><th className="px-5">Time</th></tr></thead><tbody>{activity.map((row) => <tr key={row.ref} className="h-[58px] border-t border-slate-100 text-[11px]"><td className="px-5 font-bold text-[#2f73df]">{row.ref}</td><td className="px-3 font-semibold">{row.customer}</td><td className="px-3 text-slate-500">{row.detail}</td><td className="px-3 font-bold">{row.amount}</td><td className="px-3"><span className={`inline-flex rounded-full px-2 py-1 text-[9px] font-bold ${row.status === "Completed" ? "bg-emerald-50 text-emerald-700" : row.status === "Processing" ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-700"}`}>{row.status}</span></td><td className="px-5 text-slate-400">{row.time}</td></tr>)}</tbody></table></div>
+
+        <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_270px]">
+          <article className="overflow-hidden rounded-[13px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div><h2 className="text-[12px] font-bold text-slate-800">Recent orders</h2><p className="mt-0.5 text-[9px] text-slate-400">The latest transactions across your workspace.</p></div>
+              <button onClick={() => selectModule("Sales")} className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2 text-[9px] font-bold text-[#2563eb] transition hover:bg-blue-50">All orders <span aria-hidden="true">→</span></button>
+            </div>
+            <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left"><thead><tr className="h-9 bg-[#f8fafc] text-[8px] font-bold uppercase tracking-[0.1em] text-slate-400"><th className="px-5">Order</th><th className="px-3">Customer</th><th className="px-3">Description</th><th className="px-3">Amount</th><th className="px-3">Status</th><th className="px-5">Updated</th></tr></thead><tbody>{activity.map((row) => <tr key={row.ref} className="h-[54px] border-t border-slate-100 text-[10px] transition hover:bg-slate-50/70"><td className="px-5 font-bold text-[#2563eb]">{row.ref}</td><td className="px-3 font-semibold text-slate-700">{row.customer}</td><td className="px-3 text-slate-500">{row.detail}</td><td className="px-3 font-bold text-slate-800">{row.amount}</td><td className="px-3"><span className={`inline-flex rounded-full px-2 py-1 text-[8px] font-bold ${row.status === "Completed" ? "bg-emerald-50 text-emerald-700" : row.status === "Processing" ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-700"}`}>{row.status}</span></td><td className="px-5 text-slate-400">{row.time}</td></tr>)}</tbody></table></div>
           </article>
-          <aside className="bg-white border border-[#e8eaf0] rounded-[14px] p-5 shadow-[0_8px_28px_rgba(30,41,59,.045)]"><h2 className="text-[14px] font-bold text-slate-800">Quick Actions</h2><div className="mt-4 space-y-2">{[["users","Add Customer","Customers"],["box","Add Product","Products"],["cart","Create Sale","Sales"],["chart","Generate Report","Reports"]].map(([icon,label,module]) => <button key={label} onClick={() => selectModule(module as ModuleName)} className="w-full h-11 px-3.5 rounded-[10px] border border-[#eceef3] flex items-center gap-3 text-[11.5px] font-semibold text-slate-600 hover:border-[#2563eb]/35 hover:bg-[#2563eb]/[0.04] hover:text-[#2563eb]"><Icon name={icon} size={15}/>{label}</button>)}</div></aside>
+          <aside className="rounded-[13px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+            <div><h2 className="text-[12px] font-bold text-slate-800">Quick actions</h2><p className="mt-0.5 text-[9px] text-slate-400">Go straight to a workspace tool.</p></div>
+            <div className="mt-3 space-y-1.5">{[["users","Add customer","Customers"],["box","Add product","Products"],["cart","Create sale","Sales"],["chart","Generate report","Reports"]].map(([icon,label,module]) => <button key={label} onClick={() => selectModule(module as ModuleName)} className="group flex h-10 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[10px] font-semibold text-slate-600 transition hover:bg-blue-50/70 hover:text-[#1d4ed8]"><span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-slate-50 text-slate-500 transition group-hover:bg-white group-hover:text-[#2563eb]"><Icon name={icon} size={14}/></span><span className="flex-1">{label}</span><span aria-hidden="true" className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-500">→</span></button>)}</div>
+          </aside>
         </section>
       </div>
     );
