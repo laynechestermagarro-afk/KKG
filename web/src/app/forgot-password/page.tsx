@@ -22,8 +22,8 @@ export default function ForgotPasswordPage() {
       <section className="w-full max-w-[430px] rounded-[18px] border border-[#e8eaf0] bg-white p-8 shadow-[0_18px_50px_rgba(30,41,59,.10)]">
         <h1 className="text-xl font-bold text-slate-900">Reset your password</h1>
         <p className="mt-2 text-xs leading-5 text-slate-500">Enter your email. If it belongs to an active account, you will receive a secure reset link.</p>
-        {sent ? <div className="mt-6 rounded-[10px] bg-emerald-50 p-4 text-[11px] font-semibold text-emerald-700">Reset instructions have been sent.</div> : <form onSubmit={submit} className="mt-6 space-y-4"><label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Email<input name="email" type="email" required className="mt-2 h-11 w-full rounded-[9px] border border-slate-200 px-3.5 text-sm"/></label><button type="submit" className="h-11 w-full rounded-[9px] bg-[#7774f6] text-sm font-bold text-white">Send Reset Link</button></form>}
-        <Link href="/login" className="mt-5 block text-center text-[11px] font-bold text-[#6262d9]">Back to sign in</Link>
+        {sent ? <div className="mt-6 rounded-[10px] bg-emerald-50 p-4 text-[11px] font-semibold text-emerald-700">Reset instructions have been sent.</div> : <form onSubmit={submit} className="mt-6 space-y-4"><label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Email<input name="email" type="email" required className="mt-2 h-11 w-full rounded-[9px] border border-slate-200 px-3.5 text-sm"/></label><button type="submit" className="h-11 w-full rounded-[9px] bg-[#2563eb] text-sm font-bold text-white">Send Reset Link</button></form>}
+        <Link href="/login" className="mt-5 block text-center text-[11px] font-bold text-[#0f766e]">Back to sign in</Link>
       </section>
     </main>
   );

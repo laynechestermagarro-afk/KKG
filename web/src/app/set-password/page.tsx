@@ -33,7 +33,7 @@ export default function SetPasswordPage() {
           {error && <div className="rounded-[8px] bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-700">{error}</div>}
           <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">New Password<input name="password" type="password" minLength={8} required className="mt-2 h-11 w-full rounded-[9px] border border-slate-200 px-3.5 text-sm"/></label>
           <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Confirm Password<input name="confirm" type="password" minLength={8} required className="mt-2 h-11 w-full rounded-[9px] border border-slate-200 px-3.5 text-sm"/></label>
-          <button type="submit" className="h-11 w-full rounded-[9px] bg-[#7774f6] text-sm font-bold text-white">Set Password</button>
+          <button type="submit" className="h-11 w-full rounded-[9px] bg-[#2563eb] text-sm font-bold text-white">Set Password</button>
         </form>
       </section>
     </main>
