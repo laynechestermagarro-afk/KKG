@@ -3,19 +3,26 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { AuthField, AuthFrame, PasswordToggle } from "@/components/auth-layout";
 import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setError("");
+    setIsSubmitting(true);
+
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email"));
     const password = String(form.get("password"));
     if (!email || password.length < 6) {
       setError("Enter a valid email and password of at least 6 characters.");
+      setIsSubmitting(false);
       return;
     }
 
@@ -24,16 +31,24 @@ export default function LoginPage() {
       const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
       if (authError) {
         setError(authError.message);
+        setIsSubmitting(false);
         return;
       }
-      const { data: appUser } = await supabase
+      const { data: appUser, error: profileError } = await supabase
         .from("app_user")
         .select("blocked,status")
         .eq("user_id", data.user.id)
         .single();
-      if (appUser?.blocked || appUser?.status !== "Active") {
+      if (profileError) {
         await supabase.auth.signOut();
-        setError(appUser?.blocked ? "This account has been blocked." : "This account is pending approval.");
+        setError("We couldn't verify your account status. Please try again or contact your administrator.");
+        setIsSubmitting(false);
+        return;
+      }
+      if (appUser.blocked || appUser.status !== "Active") {
+        await supabase.auth.signOut();
+        setError(appUser.blocked ? "This account has been blocked." : "This account is pending approval.");
+        setIsSubmitting(false);
         return;
       }
     }
@@ -43,18 +58,20 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f5f6fa] font-sans flex items-center justify-center p-5">
-      <section className="w-full max-w-[430px] overflow-hidden rounded-[18px] border border-[#e8eaf0] bg-white shadow-[0_18px_50px_rgba(30,41,59,.10)]">
-        <div className="bg-[#101b2d] px-8 py-7 text-white"><div className="w-11 h-11 rounded-[12px] bg-[#2563eb] flex items-center justify-center font-black shadow-[0_8px_24px_rgba(37,99,235,.28)]">H</div><h1 className="mt-5 text-xl font-bold">Sign in to Hope, Inc.</h1><p className="mt-1 text-xs text-slate-400">Use your approved ERP account</p></div>
-        <form onSubmit={submit} className="p-8 space-y-4">
-          {error && <div className="rounded-[8px] bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-700">{error}</div>}
-          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Email<input name="email" type="email" required className="mt-2 h-11 w-full rounded-[9px] border border-slate-200 px-3.5 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/10"/></label>
-          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Password<input name="password" type="password" required className="mt-2 h-11 w-full rounded-[9px] border border-slate-200 px-3.5 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/10"/></label>
-          <div className="flex justify-end"><Link href="/forgot-password" className="text-[11px] font-bold text-[#0f766e]">Forgot password?</Link></div>
-          <button type="submit" className="h-11 w-full rounded-[9px] bg-[#2563eb] text-sm font-bold text-white shadow-[0_8px_20px_rgba(37,99,235,.20)]">Sign In</button>
-          <p className="text-center text-[11px] text-slate-500">No account? <Link href="/register" className="font-bold text-[#0f766e]">Register</Link></p>
-        </form>
-      </section>
-    </main>
+    <AuthFrame
+      eyebrow="Welcome back"
+      title="Sign in to your workspace"
+      description="Use your approved Hope, Inc. account to continue."
+      footer={<p className="text-center text-[11px] text-slate-500">New to Hope, Inc.? <Link href="/register" className="font-bold text-[#0f766e] hover:text-[#115e59]">Create an account</Link></p>}
+    >
+      <form onSubmit={submit} className="space-y-4" aria-busy={isSubmitting}>
+        {error && <div role="alert" className="flex items-start gap-2.5 rounded-[11px] border border-rose-100 bg-rose-50 px-3.5 py-3 text-[10px] leading-5 text-rose-800"><span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-100 font-bold">!</span>{error}</div>}
+        <AuthField name="email" label="Work email" type="email" autoComplete="email" placeholder="you@company.com"/>
+        <AuthField name="password" label="Password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" minLength={6} trailing={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)}/>}/>
+        <div className="-mt-1 flex justify-end"><Link href="/forgot-password" className="text-[10px] font-semibold text-[#0f766e] transition hover:text-[#115e59]">Forgot password?</Link></div>
+        <button type="submit" disabled={isSubmitting} className="group flex h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#2563eb] text-[11px] font-bold text-white shadow-[0_8px_18px_rgba(37,99,235,.2)] transition hover:bg-[#1d4ed8] hover:shadow-[0_10px_22px_rgba(37,99,235,.25)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 disabled:cursor-wait disabled:opacity-70">{isSubmitting ? "Signing in..." : "Sign in"}{!isSubmitting && <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>}</button>
+        <p className="pt-1 text-center text-[9px] text-slate-400">Access is provided by your Hope, Inc. administrator.</p>
+      </form>
+    </AuthFrame>
   );
 }

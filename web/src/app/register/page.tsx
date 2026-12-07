@@ -3,19 +3,27 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { AuthField, AuthFrame, PasswordToggle } from "@/components/auth-layout";
 import { createClient } from "@/lib/supabase/client";
 
 export default function RegisterPage() {
   const router = useRouter();
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmation, setShowConfirmation] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setError("");
+
     const form = new FormData(event.currentTarget);
     if (String(form.get("password")) !== String(form.get("confirm"))) {
-      setError("Passwords do not match.");
+      setError("Those passwords don't match. Please check both fields.");
       return;
     }
+
+    setIsSubmitting(true);
     if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
       const supabase = createClient();
       const { error: authError } = await supabase.auth.signUp({
@@ -25,6 +33,7 @@ export default function RegisterPage() {
       });
       if (authError) {
         setError(authError.message);
+        setIsSubmitting(false);
         return;
       }
     }
@@ -33,19 +42,21 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f5f6fa] font-sans flex items-center justify-center p-5">
-      <section className="w-full max-w-[470px] overflow-hidden rounded-[18px] border border-[#e8eaf0] bg-white shadow-[0_18px_50px_rgba(30,41,59,.10)]">
-        <div className="bg-[#101b2d] px-8 py-7 text-white"><div className="w-11 h-11 rounded-[12px] bg-[#2563eb] flex items-center justify-center font-black">H</div><h1 className="mt-5 text-xl font-bold">Create an account</h1><p className="mt-1 text-xs text-slate-400">New accounts remain pending until approved</p></div>
-        <form onSubmit={submit} className="p-8 grid gap-4">
-          {error && <div className="rounded-[8px] bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-700">{error}</div>}
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Full Name<input name="name" required className="mt-2 h-11 w-full rounded-[9px] border border-slate-200 px-3.5 text-sm"/></label>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Email<input name="email" type="email" required className="mt-2 h-11 w-full rounded-[9px] border border-slate-200 px-3.5 text-sm"/></label>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Password<input name="password" type="password" minLength={8} required className="mt-2 h-11 w-full rounded-[9px] border border-slate-200 px-3.5 text-sm"/></label>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Confirm Password<input name="confirm" type="password" minLength={8} required className="mt-2 h-11 w-full rounded-[9px] border border-slate-200 px-3.5 text-sm"/></label>
-          <button type="submit" className="h-11 rounded-[9px] bg-[#2563eb] text-sm font-bold text-white">Register</button>
-          <p className="text-center text-[11px] text-slate-500">Already have an account? <Link href="/login" className="font-bold text-[#0f766e]">Sign in</Link></p>
-        </form>
-      </section>
-    </main>
+    <AuthFrame
+      eyebrow="Request workspace access"
+      title="Create your account"
+      description="Set up your profile to request access to the Hope, Inc. workspace."
+      footer={<p className="text-center text-[11px] text-slate-500">Already have an account? <Link href="/login" className="font-bold text-[#0f766e] hover:text-[#115e59]">Sign in</Link></p>}
+    >
+      <form onSubmit={submit} className="space-y-3.5" aria-busy={isSubmitting}>
+        {error && <div role="alert" className="flex items-start gap-2.5 rounded-[11px] border border-rose-100 bg-rose-50 px-3.5 py-3 text-[10px] leading-5 text-rose-800"><span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-100 font-bold">!</span>{error}</div>}
+        <AuthField name="name" label="Full name" type="text" autoComplete="name" placeholder="Your first and last name"/>
+        <AuthField name="email" label="Work email" type="email" autoComplete="email" placeholder="you@company.com"/>
+        <AuthField name="password" label="Create password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" minLength={8} hint="Use at least 8 characters." trailing={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)}/>}/>
+        <AuthField name="confirm" label="Confirm password" type={showConfirmation ? "text" : "password"} autoComplete="new-password" placeholder="Re-enter your password" minLength={8} trailing={<PasswordToggle visible={showConfirmation} onToggle={() => setShowConfirmation((visible) => !visible)}/>}/>
+        <div className="flex items-start gap-2.5 rounded-[10px] border border-blue-100 bg-blue-50/70 px-3.5 py-3"><span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[9px] font-bold text-blue-700">i</span><p className="text-[9px] leading-4 text-blue-900/75">For account security, new registrations need administrator approval before access is enabled.</p></div>
+        <button type="submit" disabled={isSubmitting} className="group flex h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#2563eb] text-[11px] font-bold text-white shadow-[0_8px_18px_rgba(37,99,235,.2)] transition hover:bg-[#1d4ed8] hover:shadow-[0_10px_22px_rgba(37,99,235,.25)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 disabled:cursor-wait disabled:opacity-70">{isSubmitting ? "Creating account..." : "Create account"}{!isSubmitting && <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>}</button>
+      </form>
+    </AuthFrame>
   );
 }
