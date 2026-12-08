@@ -10,11 +10,11 @@ This handoff covers the current high-fidelity UI for:
 - Main dashboard: `/`
 - Customer directory and customer profile: select **Customers** in the application navigation
 - Product catalog and price history: select **Products** in the application navigation
-- Human Resources department and job directories: select **Human Resources**, then **Departments** or **Jobs**
+- Human Resources employee directory/profile and department/job directories: select **Human Resources**, then **Employees**, **Jobs**, or **Departments**
 - User management: select **User Management** in the application navigation
 - Rights editor: select **Manage rights** for an eligible account
 
-The authentication screens share `src/components/auth-layout.tsx`. The dashboard, customer directory/profile, product catalog/price history, user list, and rights editor are rendered from `src/app/page.tsx`. Sprint 3 department and job directories are rendered by `src/components/hr-organization-screens.tsx`; its Employees tab remains a preview for the next design task.
+The authentication screens share `src/components/auth-layout.tsx`. The dashboard, customer directory/profile, product catalog/price history, user list, and rights editor are rendered from `src/app/page.tsx`. Sprint 3 employee, department, and job screens are rendered by `src/components/hr-organization-screens.tsx`.
 
 ## Visual system
 
@@ -93,6 +93,16 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 
 **Suggested shadcn/ui components:** Tabs, Card, Input, Select, Table, Badge, Button, Dialog, and AlertDialog. The current project does not include shadcn/ui, so the wireframe uses the existing React and Tailwind component patterns rather than adding dependencies.
 
+### Human Resources — Employees and Profile (Sprint 3 wireframes)
+
+**Design rationale:** Keep the employee directory focused on operational details, and make the two different HR states explicit: record status indicates soft deletion, while a separation date indicates that employment ended. Do not collect unrelated personal data or expose salary details in the profile. Sample hire dates and activity stamps are illustrative preview data.
+
+**Layout and component structure:** The Employees tab includes employee-count cards, search, separate record-status and employment-status filters, and a responsive directory. Rows show employee number/name, current department and job title, hire date, and employment state. Managers also see record status and last activity. Selecting **View profile** opens a focused profile with employment dates, current assignment, and manager-only record metadata.
+
+**Key interactions and role differences:** Superadmin and Admin previews can add/edit employee names and employment dates, deactivate records with confirmation, and restore inactive records. Hire dates are required; a separation date before the hire date is rejected. Deactivation changes only record status and never changes employment dates. User preview is read-only and shows active records without a separation date; it hides record status, stamps, and management actions. The Human Resources navigation item is available to User so the read-only employee, job, and department screens can be reached. Job/salary history is not included in the profile and remains a separate permission-controlled design task.
+
+**Suggested shadcn/ui components:** Tabs, Card, Input, Select, Table, Badge, Button, Dialog, and AlertDialog. The current project does not include shadcn/ui, so the wireframe uses the existing React and Tailwind component patterns rather than adding dependencies.
+
 ### User management
 
 - Summary cards and status counts reflect only accounts visible to the selected role.
@@ -145,6 +155,9 @@ Before production use:
 - Verify the four auth routes render at desktop and mobile widths; show/hide password controls work.
 - Verify dashboard actions open the correct module and the main navigation returns to Dashboard.
 - In Human Resources, switch among Employees, Jobs, and Departments; search and filter job/department directories; create/edit records; cancel and confirm deactivation; restore inactive rows; and verify User preview is read-only.
+- In the employee directory, search by number/name/job/department; filter record status independently from current/separated employment; view a profile; add/edit a record; and verify separation-date validation.
+- Confirm employee deactivation and restoration change only record status, not hire or separation dates. Verify User sees only current active records and no status, stamp, or management controls.
+- Verify employee profile omits salary and job-history details; the history screen remains permission-controlled and is handled in its follow-on design task.
 - At phone width, verify the HR tables scroll inside their own container without causing page-level horizontal overflow; confirm job catalog rows do not expose salary data.
 - Search/filter customers; open a profile; add and edit a customer; verify editing an inactive customer preserves its status and that Deactivate/Restore updates the directory.
 - Search customers with no matches and confirm the empty state offers a clear-filter action. Submit a whitespace-only name and verify the inline error.
