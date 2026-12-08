@@ -2,18 +2,29 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Sprint 1 setup
 
-1. Create a Supabase project and copy the project URL and publishable key.
-2. Copy `.env.example` to `.env.local` and fill in the Supabase values.
-3. Set `SUPABASE_DB_URL` for direct migration execution, for example:
+1. Create a Supabase project and copy the project URL, publishable key, and service-role key.
+2. Copy `.env.example` to `.env.local` and fill in all three values. The service-role key is server-only; never expose it in client code or commit `.env.local`.
+3. Link the Supabase CLI from the repository root and preview the canonical migrations:
 
 ```sh
-export SUPABASE_DB_URL='postgresql://postgres:[PASSWORD]@db.[PROJECT].supabase.co:5432/postgres'
+npx supabase login
+npx supabase link --project-ref YOUR_PROJECT_REF
 npm run db:migrate
 ```
 
-The migration creates role, app user, module, rights, user permission, password reset token, and audit log tables. It seeds all five modules and the 36 per-action rights.
+The command is preview-only. Run `npm run db:migrate -- --apply` only after reviewing the pending migrations; it applies the root `supabase/migrations` track. Do not use `web/supabase` as a second migration source.
 
-No Docker is required. Install PostgreSQL's `psql` CLI before running migrations.
+After applying migrations, use a trusted Superadmin account in Supabase Auth and promote its profile once in the SQL Editor:
+
+```sql
+UPDATE public.app_user
+SET role = 'superadmin', status = 'Active', blocked = false
+WHERE lower(email) = lower('YOUR_ADMIN_EMAIL');
+```
+
+Configure the Auth site URL and allowed redirects for your local and deployed `/set-password` URLs. Set up Supabase Auth email delivery for registration confirmation, invitation, and password reset emails. New self-registrations and invitations start as Pending; only a Superadmin approves pending accounts. The service role is used by server routes for user administration and must stay private.
+
+No Docker or direct database URL is required for the CLI workflow.
 
 ## Getting Started
 
