@@ -33,6 +33,36 @@ body {
   box-sizing: border-box;
 }
 
+/* Sprint 4 operational screens share a legible minimum type and control size. */
+[data-sprint4-screen] [class*="text-[8px]"],
+[data-sprint4-screen] [class*="text-[9px]"],
+[data-sprint4-screen] [class*="text-[10px]"],
+[data-sprint4-screen] [class*="text-[11px]"] {
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+}
+
+[data-sprint4-screen] :is(input, select) {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+[data-sprint4-screen] h1 {
+  font-size: 28px !important;
+}
+
+[data-sprint4-screen] h2 {
+  font-size: 16px !important;
+}
+
+[data-sprint4-screen] button {
+  font-size: 12px;
+}
+
+[data-sprint4-screen] button:not([aria-label*="Remove"]):not([aria-label*="Clear"]):not([aria-label*="Dismiss"]) {
+  min-height: 40px;
+}
+
 button,
 input,
 select {

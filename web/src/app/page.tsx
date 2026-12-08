@@ -1093,7 +1093,7 @@ export default function Home() {
       }
 
       return (
-        <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+        <div data-sprint4-screen="sales" className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
           <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Transactions / sales</p>
@@ -1245,7 +1245,7 @@ export default function Home() {
     }
 
     return (
-      <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+      <div data-sprint4-screen="sales" className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Transactions / sales</p>
@@ -1355,7 +1355,7 @@ export default function Home() {
 
     if (paymentDraft) {
       return (
-        <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+        <div data-sprint4-screen="payments" className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
           <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Finance / payments</p>
@@ -1434,7 +1434,7 @@ export default function Home() {
     const tabButtonClass = (tab: "Payments" | "Balances") => `border-b-2 px-4 py-3 text-[10px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 ${paymentTab === tab ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-800"}`;
 
     return (
-      <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+      <div data-sprint4-screen="payments" className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Finance / accounts receivable</p>

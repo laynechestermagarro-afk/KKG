@@ -66,6 +66,26 @@ Reviewed the Human Resources employee directory/profile, department and job dire
 - Clearing employee, department, and job searches restores the unfiltered directory; clearing the employee no-match state reveals records across all statuses.
 - Employee profile headings distinguish a current assignment from a separated employee's most recent assignment.
 
+## Sprint 4 final UI consistency and usability pass
+
+### Review scope
+
+Reviewed the Sprint 4 Sales list and New Sale form, Payments and Customer balances tabs, Record payment form, Reports center, and Superadmin Audit Log preview for type hierarchy, control sizing, labels, empty/validation states, responsive behavior, and role cues.
+
+### Fixes applied
+
+| Priority | Finding | Resolution |
+| --- | --- | --- |
+| Medium | Sales and payment labels, helper text, table values, and actions were smaller than the recently polished report screen and difficult to read at a glance. | Added a shared Sprint 4 screen type scale: 12px minimum for compact text, 14px inputs, 44px form controls, 40px standard actions, and clearer heading sizes. Remove, clear, and dismiss icon actions remain compact. |
+| Medium | Audit date filters allowed a reversed date range, which looked like a no-results query. | Added a date-range validation message and a distinct invalid-range empty state. |
+| Low | Filter labels and table headers needed stronger contrast with the data rows. | Kept explicit field labels and raised table header and body readability across the report and audit surfaces. |
+
+### Remaining review notes
+
+- Sales, payment, report, and audit records are still preview fixtures. Check the same states with live data and permission responses when integrated.
+- No browser-based desktop/phone visual session was run in this pass; the documented target widths remain 1280px and 390px.
+- Full regression and role-based permission verification remain part of the tester's Sprint 4 acceptance work.
+
 ## Remaining prioritized fix list
 
 1. **High — connect real account lifecycle.** Persist registration, approval, blocked status, and permissions through trusted server operations and Supabase RLS. The current user list and rights editor still use demo fixtures and page state.
@@ -73,6 +93,6 @@ Reviewed the Human Resources employee directory/profile, department and job dire
 3. **Medium — complete placeholder module actions.** Several generic module “Add” controls are visual placeholders and do not open a create flow. Hide or disable them until each flow is implemented.
 4. **Medium — connect notifications.** The current panel is an explicit preview empty state; unread counts and real notification items are not implemented.
 5. **Medium — harden async failure feedback.** Verify that dropped network requests in each auth flow restore the submit control and show a recoverable, user-facing error.
-6. **Medium — improve small-screen text legibility.** Several customer, product, and price-history helper labels and action captions use 8–10px text; review them against a 12px minimum for secondary text without sacrificing the table's responsive overflow behavior.
+6. **Medium — improve small-screen text legibility in earlier modules.** Some customer, product, and price-history helper labels and action captions still use 8–10px text; review them against a 12px minimum for secondary text without sacrificing table overflow behavior.
 
 Production integration requirements are detailed in [ui-handoff.md](./ui-handoff.md), and Sprint 1 behavior is tracked in [sprint1-test-plan.md](./sprint1-test-plan.md).
