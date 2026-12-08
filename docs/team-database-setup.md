@@ -197,3 +197,31 @@ With only demo data, Postgres correctly prefers a sequential scan. Expect
 
 These tables have RLS enabled and no policies yet, so the app's `anon` and
 `authenticated` roles cannot read or write them until policies are added.
+
+## Backup and restore
+
+`scripts/supabase-backup.ps1` backs up the `public` schema (tables, views,
+functions, triggers, indexes, RLS policies and all rows) with `pg_dump`, and
+restores a backup into an empty Supabase project with `psql`.
+
+1. Install the PostgreSQL 17 client tools once: `winget install PostgreSQL.PostgreSQL.17`.
+2. In the Supabase dashboard, click **Connect** and copy the **Session pooler**
+   connection string. Put your database password in it.
+3. Set it for the current PowerShell window only (never save it in a file):
+
+```powershell
+$env:SUPABASE_DB_URL = '<session pooler connection string>'
+.\scripts\supabase-backup.ps1 -Action Backup
+```
+
+Backups are written to `backups\<date-time>\` (git-ignored, because they hold
+customer and employee data). To restore, point `SUPABASE_DB_URL` at an
+**empty** project and run:
+
+```powershell
+.\scripts\supabase-backup.ps1 -Action Restore -BackupDir backups\20261208-153000
+```
+
+The restore refuses to run if the target already has the KKG tables, and runs
+in one transaction. Supabase Auth users, Storage files and project settings are
+not included; re-create sign-ins in the new project.
