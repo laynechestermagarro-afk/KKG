@@ -1,0 +1,115 @@
+# Hope, Inc. ERP UI Handoff
+
+## Scope
+
+This handoff covers the current high-fidelity UI for:
+
+- Sign in: `/login`
+- Registration: `/register`
+- Password recovery: `/forgot-password` and `/set-password`
+- Main dashboard: `/`
+- User management: select **User Management** in the application navigation
+- Rights editor: select **Manage rights** for an eligible account
+
+The authentication screens share `src/components/auth-layout.tsx`. The dashboard, user list, and rights editor are rendered from `src/app/page.tsx`.
+
+## Visual system
+
+| Token | Value | Use |
+| --- | --- | --- |
+| Primary | `#2563eb` | Primary actions, active navigation, links |
+| Primary hover | `#1d4ed8` | Hover and active action state |
+| Teal accent | `#0f766e` | Eyebrows, secondary links, brand detail |
+| Sidebar / auth panel | `#151a2d` / `#101b2d` | Application navigation and auth brand panel |
+| Canvas | `#f5f6fa` | ERP workspace background |
+| Auth canvas | `#eef3f8` | Authentication page background |
+| Border | `#e7eaf0` | Cards, fields, separators |
+| Typography | Geist Sans | Global product typography |
+
+Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius, subtle borders, and restrained shadows. Primary controls need visible keyboard focus; avoid using color alone to communicate status.
+
+## Screen behavior
+
+### Sign in
+
+- Email and password are required; password visibility is a button, not a second input.
+- The submit control shows a busy label while authentication is in progress.
+- Errors appear inline above the fields, including invalid credentials and account approval/block states.
+- The recovery link leads to `/forgot-password`; registration leads to `/register`.
+
+### Registration
+
+- Collect name, work email, password, and confirmation.
+- Passwords must match and be at least eight characters.
+- Explain that new registrations require administrator approval.
+- On success, the current prototype routes back to sign-in with a pending-registration query.
+
+### Password recovery
+
+- Recovery must not reveal whether an email belongs to an account.
+- When Supabase is configured, send the reset email and show a generic confirmation.
+- In demo mode, clearly state that recovery email delivery is not configured.
+- The reset route accepts a new password and confirmation; errors remain visible in the form.
+
+### Main dashboard
+
+- The top section identifies the workspace snapshot and exposes **View orders** and **View reports** navigation.
+- Four KPI cards summarize customers, products, open orders, and revenue.
+- Recent orders remain horizontally scrollable at narrow widths.
+- Quick actions navigate to their corresponding workspace modules.
+
+### User management
+
+- Summary cards and status counts reflect only accounts visible to the selected role.
+- Search matches name, email, or role. Status filters cover All, Active, Pending, and Blocked.
+- Pending accounts expose **Approve**; other accounts expose **Block** or **Unblock**.
+- Superadmins can manage rights for all listed accounts. Admins can manage rights for User accounts only.
+- The Add user form collects full name, email, and an allowed role.
+- Empty results should retain the page structure and offer a way to revise the filter/search.
+
+### Rights editor
+
+- The five modules contain 36 action/report rights in total: Customer (3), Product (6), Human Resources (13), Sales (7), Reports (7).
+- Module navigation shows selected/total rights. The active module exposes individual controlled checkboxes.
+- **Select all**, **Clear**, and the module checkbox operate only on the active module.
+- Rights changes are a draft until **Save rights** is selected. **Cancel**, close, or clicking the backdrop discards the draft.
+- On small screens, module navigation scrolls horizontally; the permission content remains vertically scrollable.
+
+## Responsive and accessibility requirements
+
+- The auth brand panel is shown at large breakpoints; smaller screens use the compact brand header and a single-column form.
+- ERP navigation collapses behind the mobile menu below the desktop breakpoint.
+- Keep account tables horizontally scrollable instead of squeezing action controls.
+- Keep dialog footers visible while long permission lists scroll.
+- Use semantic headings, associated form labels, accessible names for icon-only controls, `aria-pressed` for status filters, and `role="dialog"` / `aria-modal="true"` for modal flows.
+- Keyboard users must be able to reach every input, filter, action, dialog control, and module selector. Focus indicators must remain visible.
+
+## Prototype boundary and integration handoff
+
+The screens are UI prototypes, not an authorization boundary:
+
+- Dashboard metrics, order rows, users, and rights are demo fixtures.
+- User approval/blocking and rights updates live in React page state and are lost on refresh.
+- The role selector is a visual/demo control; it is not proof of identity or authorization.
+- Login and registration call Supabase Auth only when the public Supabase URL and publishable key are configured. The user-management and rights controls are not yet wired to database writes.
+
+Before production use:
+
+1. Load the signed-in user and role from a trusted server session; remove the client-side role selector as an authorization mechanism.
+2. Read and write user/profile/permission records through server-validated Supabase operations.
+3. Enforce row-level security and permission checks on every protected server operation; hiding a button is not access control.
+4. Persist approval/block state and permission changes transactionally, including last-active-Superadmin safeguards.
+5. Append audit records for account status and rights changes, and surface persistence failures without success-shaped fallback UI.
+6. Add duplicate-email handling, loading/empty/error states from real data, pagination for larger directories, and an audit/history view.
+7. Configure the Supabase password-recovery redirect and verify expired/reused recovery links.
+
+## Handoff acceptance checks
+
+- `npm run lint` and `npm run build` pass from `web/`.
+- Verify the four auth routes render at desktop and mobile widths; show/hide password controls work.
+- Verify dashboard actions open the correct module and the main navigation returns to Dashboard.
+- Search and each user status filter update the directory and counts.
+- Approve, block, and unblock update the demo row state.
+- In the rights editor, toggle one right, switch modules, and confirm the draft remains; save and reopen to confirm it persists for the page session.
+- Cancel and backdrop-close after changing a right; reopen and confirm the unsaved draft was discarded.
+- Test the modal at phone width, keyboard navigation, and empty search results.

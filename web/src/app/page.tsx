@@ -35,6 +35,14 @@ const navItems: { label: ModuleName; icon: string }[] = [
   { label: "System Settings", icon: "settings" },
 ];
 
+const rightsCatalog = [
+  { module: "Customer", icon: "users", rights: ["Add Customer", "Edit Customer", "Delete Customer"] },
+  { module: "Product", icon: "box", rights: ["Add Product", "Edit Product", "Delete Product", "Add Price", "Edit Price", "Delete Price"] },
+  { module: "Human Resources", icon: "briefcase", rights: ["Add Job", "Edit Job", "Delete Job", "Add Department", "Edit Department", "Delete Department", "Add Employee", "Edit Employee", "Delete Employee", "View Job History", "Add Job History", "Edit Job History", "Delete Job History"] },
+  { module: "Sales", icon: "cart", rights: ["Add Sale", "Edit Sale", "Delete Sale", "View Sale Detail", "Add Sale Detail", "Edit Sale Detail", "Delete Sale Detail"] },
+  { module: "Reports", icon: "chart", rights: ["Top Customers", "Product Master List", "Top Products", "Active Employees", "All Employees", "Employee Job History", "Top Sales"] },
+];
+
 function Icon({ name, size = 18 }: { name: string; size?: number }) {
   const paths: Record<string, ReactNode> = {
     grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
@@ -65,6 +73,16 @@ export default function Home() {
   const [isAddingCustomer, setIsAddingCustomer] = useState(false);
   const [hrTab, setHrTab] = useState("Employees");
   const [rightsModal, setRightsModal] = useState<string | null>(null);
+  const [rightsModule, setRightsModule] = useState("Customer");
+  const [rightsDraft, setRightsDraft] = useState<string[]>([]);
+  const [userPermissions, setUserPermissions] = useState<Record<string, string[]>>({
+    "alex@hope.local": ["Add Customer", "Edit Customer", "Add Product", "View Sale Detail", "Top Customers"],
+    "lisa@hope.local": rightsCatalog.flatMap((group) => group.rights),
+    "juan@hope.local": ["View Sale Detail", "Top Customers"],
+    "maya@hope.local": [],
+  });
+  const [userFilter, setUserFilter] = useState<"All" | "Active" | "Pending" | "Blocked">("All");
+  const [userQuery, setUserQuery] = useState("");
   const [userModal, setUserModal] = useState(false);
   const [managedUsers, setManagedUsers] = useState([
     { name: "Alex Rivera", email: "alex@hope.local", role: "User", status: "Active", pending: false },
@@ -91,6 +109,50 @@ export default function Home() {
     const haystack = `${customer.code} ${customer.name} ${customer.address} ${customer.terms}`.toLowerCase();
     return haystack.includes(customerQuery.toLowerCase());
   }), [customers, customerQuery, customerTab, role]);
+  const activeRightsGroup = rightsCatalog.find((group) => group.module === rightsModule) ?? rightsCatalog[0];
+  const activeUserRights = rightsModal ? rightsDraft : [];
+  const visibleUsers = useMemo(
+    () => managedUsers.filter((user) => role !== "Admin" || user.role !== "Superadmin"),
+    [managedUsers, role],
+  );
+  const filteredUsers = useMemo(() => visibleUsers.filter((user) => {
+    const status = user.pending ? "Pending" : user.status;
+    if (userFilter !== "All" && status !== userFilter) return false;
+    return `${user.name} ${user.email} ${user.role}`.toLowerCase().includes(userQuery.trim().toLowerCase());
+  }), [userFilter, userQuery, visibleUsers]);
+
+  function openRightsEditor(email: string) {
+    setRightsDraft(userPermissions[email] ?? []);
+    setRightsModule("Customer");
+    setRightsModal(email);
+  }
+
+  function closeRightsEditor() {
+    setRightsModal(null);
+    setRightsDraft([]);
+  }
+
+  function saveRights() {
+    if (!rightsModal) return;
+    setUserPermissions((current) => ({ ...current, [rightsModal]: rightsDraft }));
+    closeRightsEditor();
+  }
+
+  function togglePermission(right: string) {
+    setRightsDraft((current) => current.includes(right)
+      ? current.filter((item) => item !== right)
+      : [...current, right]);
+  }
+
+  function toggleModulePermissions(module: string, selected: boolean) {
+    const group = rightsCatalog.find((item) => item.module === module);
+    if (!group) return;
+    setRightsDraft((current) => {
+      const next = new Set(current);
+      group.rights.forEach((right) => selected ? next.add(right) : next.delete(right));
+      return [...next];
+    });
+  }
 
   function selectModule(module: ModuleName) {
     setActiveModule(module);
@@ -212,70 +274,147 @@ export default function Home() {
     const page = content[activeModule as Exclude<ModuleName, "Dashboard" | "Customers">];
 
     if (activeModule === "User Management") {
+      const selectedUser = managedUsers.find((user) => user.email === rightsModal);
+      const totalRights = rightsCatalog.reduce((total, group) => total + group.rights.length, 0);
       return (
-        <div className="p-4 md:p-7 max-w-[1500px] mx-auto">
-          <div className="bg-white border border-[#e8eaf0] rounded-[14px] overflow-hidden">
-            <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100">
-              <h1 className="text-[14px] font-bold text-slate-800">User Management</h1>
-              {(role === "Superadmin" || role === "Admin") && (
-                <button onClick={() => setUserModal(true)} className="h-9 px-3.5 rounded-[9px] bg-[#2563eb] text-white text-[11px] font-bold shadow-[0_6px_16px_rgba(37,99,235,.18)]">+ Add User</button>
-              )}
+        <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+          <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Administration / access control</p>
+              <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Users &amp; access</h1>
+              <p className="mt-1 text-[11px] text-slate-500">Manage account status, roles, approvals, and module permissions.</p>
             </div>
+            {(role === "Superadmin" || role === "Admin") && <button onClick={() => setUserModal(true)} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8]"><span className="text-base leading-none">+</span>Add user</button>}
+          </section>
+
+          <section aria-label="Account summary" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {[
+              { label: "Total accounts", value: visibleUsers.length, helper: "All visible accounts", color: "text-slate-900", icon: "users" },
+              { label: "Active", value: visibleUsers.filter((user) => !user.pending && user.status === "Active").length, helper: "Approved and enabled", color: "text-emerald-700", icon: "shield" },
+              { label: "Pending review", value: visibleUsers.filter((user) => user.pending).length, helper: "Awaiting approval", color: "text-amber-700", icon: "settings" },
+              { label: "Blocked", value: visibleUsers.filter((user) => user.status === "Blocked").length, helper: "Sign-in disabled", color: "text-rose-700", icon: "briefcase" },
+            ].map((stat) => <article key={stat.label} className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]"><div className="flex items-center justify-between"><span className="text-[9px] font-semibold text-slate-500">{stat.label}</span><span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-slate-50 text-slate-500"><Icon name={stat.icon} size={15}/></span></div><div className={`mt-2 text-[22px] font-bold tracking-tight ${stat.color}`}>{stat.value}</div><p className="mt-0.5 text-[8px] text-slate-400">{stat.helper}</p></article>)}
+          </section>
+
+          <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+            <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+              <div><h2 className="text-[12px] font-bold text-slate-900">Directory</h2><p className="mt-0.5 text-[9px] text-slate-400">Find a person to review or update their access.</p></div>
+              <label className="relative block w-full lg:max-w-[270px]">
+                <span className="sr-only">Search users by name, email, or role</span>
+                <svg aria-hidden="true" className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                <input value={userQuery} onChange={(event) => setUserQuery(event.target.value)} placeholder="Search name, email, role" className="h-9 w-full rounded-[9px] border border-slate-200 pl-9 pr-3 text-[10px] outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"/>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-2.5">
+              <div className="flex gap-1 overflow-x-auto" role="group" aria-label="Filter users by status">
+                {(["All", "Active", "Pending", "Blocked"] as const).map((filter) => {
+                  const count = visibleUsers.filter((user) => filter === "All" || (filter === "Pending" ? user.pending : !user.pending && user.status === filter)).length;
+                  return <button key={filter} aria-pressed={userFilter === filter} onClick={() => setUserFilter(filter)} className={`inline-flex h-8 shrink-0 items-center gap-2 rounded-[8px] px-3 text-[9px] font-bold transition ${userFilter === filter ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50"}`}>{filter}<span className={`rounded-full px-1.5 py-0.5 text-[8px] ${userFilter === filter ? "bg-white text-[#1d4ed8]" : "bg-slate-100 text-slate-500"}`}>{count}</span></button>;
+                })}
+              </div>
+              <span className="text-[9px] text-slate-400">Showing <strong className="text-slate-600">{filteredUsers.length}</strong> of {visibleUsers.length}</span>
+            </div>
+
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left">
-                <thead><tr className="h-10 bg-slate-50 text-[9px] uppercase tracking-[0.08em] text-slate-400"><th className="px-5">Name</th><th className="px-3">Email</th><th className="px-3">Role</th><th className="px-3">Status</th><th className="px-5">Actions</th></tr></thead>
-                <tbody>{managedUsers.filter((user) => role === "Superadmin" || user.role !== "Superadmin").map((user) => (
-                  <tr key={user.email} className="h-[58px] border-t border-slate-100 text-[11px]">
-                    <td className="px-5 font-bold text-slate-700">{user.name}</td>
-                    <td className="px-3 text-slate-500">{user.email}</td>
-                    <td className="px-3"><span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-600">{user.role}</span></td>
-                    <td className="px-3"><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${user.pending ? "bg-amber-50 text-amber-700" : user.status === "Blocked" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}>{user.pending ? "Pending" : user.status}</span></td>
-                    <td className="px-5"><div className="flex gap-3">
-                      {user.pending ? <button onClick={() => setManagedUsers((current) => current.map((item) => item.email === user.email ? { ...item, pending: false, status: "Active" } : item))} className="font-bold text-emerald-600">Approve</button> : <button onClick={() => setManagedUsers((current) => current.map((item) => item.email === user.email ? { ...item, status: item.status === "Active" ? "Blocked" : "Active" } : item))} className={`font-bold ${user.status === "Active" ? "text-red-500" : "text-emerald-600"}`}>{user.status === "Active" ? "Block" : "Unblock"}</button>}
-                      {role === "Superadmin" && <button onClick={() => setRightsModal(user.email)} className="font-bold text-[#0f766e]">Rights</button>}
-                      {role === "Admin" && user.role === "User" && <button onClick={() => setRightsModal(user.email)} className="font-bold text-[#0f766e]">Rights</button>}
+              <table className="w-full min-w-[780px] text-left">
+                <thead><tr className="h-9 bg-[#f8fafc] text-[8px] font-bold uppercase tracking-[.1em] text-slate-400"><th className="pl-5">Account</th><th className="px-3">Role</th><th className="px-3">Status</th><th className="px-3">Recent activity</th><th className="px-5 text-right">Actions</th></tr></thead>
+                <tbody>{filteredUsers.map((user, index) => (
+                  <tr key={user.email} className="h-[66px] border-t border-slate-100 text-[10px] transition hover:bg-slate-50/60">
+                    <td className="pl-5"><div className="flex items-center gap-3"><span className={`flex h-9 w-9 items-center justify-center rounded-full text-[9px] font-bold ${["bg-blue-50 text-blue-700", "bg-teal-50 text-teal-700", "bg-violet-50 text-violet-700", "bg-amber-50 text-amber-700"][index % 4]}`}>{user.name.split(" ").map((part) => part[0]).join("")}</span><span><span className="block font-bold text-slate-800">{user.name}</span><span className="mt-0.5 block text-[9px] text-slate-400">{user.email}</span></span></div></td>
+                    <td className="px-3"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[8px] font-bold ${user.role === "Admin" ? "bg-indigo-50 text-indigo-700" : "bg-slate-100 text-slate-600"}`}><span className="h-1.5 w-1.5 rounded-full bg-current"/>{user.role}</span></td>
+                    <td className="px-3"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[8px] font-bold ${user.pending ? "bg-amber-50 text-amber-700" : user.status === "Blocked" ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}><span className="h-1.5 w-1.5 rounded-full bg-current"/>{user.pending ? "Pending" : user.status}</span></td>
+                    <td className="px-3 text-[9px] text-slate-500">{user.pending ? <span className="text-amber-700">Awaiting approval</span> : user.status === "Blocked" ? "Access disabled" : ["8 min ago", "Yesterday", "3 days ago"][index % 3]}</td>
+                    <td className="px-5"><div className="flex items-center justify-end gap-2">
+                      {user.pending ? <button onClick={() => setManagedUsers((current) => current.map((item) => item.email === user.email ? { ...item, pending: false, status: "Active" } : item))} className="h-7 rounded-[7px] bg-emerald-50 px-2.5 text-[9px] font-bold text-emerald-700 transition hover:bg-emerald-100">Approve</button> : <button onClick={() => setManagedUsers((current) => current.map((item) => item.email === user.email ? { ...item, status: item.status === "Active" ? "Blocked" : "Active" } : item))} className="h-7 rounded-[7px] border border-slate-200 px-2.5 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50">{user.status === "Active" ? "Block" : "Unblock"}</button>}
+                      {(role === "Superadmin" || (role === "Admin" && user.role === "User")) && <button onClick={() => openRightsEditor(user.email)} className="h-7 rounded-[7px] bg-blue-50 px-2.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-100">Manage rights</button>}
                     </div></td>
                   </tr>
                 ))}</tbody>
               </table>
+              {filteredUsers.length === 0 && <div className="px-5 py-12 text-center"><div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400"><Icon name="users" size={17}/></div><p className="mt-3 text-[10px] font-semibold text-slate-700">No accounts match your filters</p><p className="mt-1 text-[9px] text-slate-400">Try another status or search term.</p></div>}
             </div>
-          </div>
+            <div className="border-t border-slate-100 px-5 py-3 text-[8px] text-slate-400">Account changes are managed by administrators. In this prototype, updates are kept in page state.</div>
+          </section>
 
           {userModal && (
-            <div className="fixed inset-0 z-50 bg-slate-950/35 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setUserModal(false); }}>
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/55 p-3 backdrop-blur-[3px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setUserModal(false); }}>
               <form onSubmit={(event) => {
                 event.preventDefault();
                 const form = new FormData(event.currentTarget);
                 setManagedUsers((current) => [...current, { name: String(form.get("name")), email: String(form.get("email")), role: String(form.get("role")) as "User" | "Admin", status: "Active", pending: false }]);
                 setUserModal(false);
-              }} className="w-full max-w-md rounded-[14px] bg-white shadow-xl border border-slate-200">
-                <div className="h-14 px-5 border-b border-slate-100 flex items-center justify-between"><h2 className="text-[13px] font-bold">Add User</h2><button type="button" onClick={() => setUserModal(false)} className="text-slate-400">x</button></div>
-                <div className="p-5 grid gap-4">
-                  <label className="text-[10px] font-bold text-slate-500">Full Name<input name="name" required className="mt-1 h-9 w-full rounded-[8px] border border-slate-200 px-3 text-[11px]"/></label>
-                  <label className="text-[10px] font-bold text-slate-500">Email<input name="email" type="email" required className="mt-1 h-9 w-full rounded-[8px] border border-slate-200 px-3 text-[11px]"/></label>
-                  <label className="text-[10px] font-bold text-slate-500">Role<select name="role" className="mt-1 h-9 w-full rounded-[8px] border border-slate-200 px-3 text-[11px]"><option>User</option>{role === "Superadmin" && <option>Admin</option>}</select></label>
+              }} role="dialog" aria-modal="true" aria-labelledby="add-user-title" className="w-full max-w-[430px] overflow-hidden rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.28)]">
+                <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4"><div><p className="text-[8px] font-bold uppercase tracking-[.15em] text-[#0f766e]">Account administration</p><h2 id="add-user-title" className="mt-1 text-[14px] font-bold text-slate-900">Add a user</h2><p className="mt-1 text-[9px] text-slate-500">Create a workspace account and assign its initial role.</p></div><button type="button" aria-label="Close add user dialog" onClick={() => setUserModal(false)} className="flex h-7 w-7 items-center justify-center rounded-[7px] text-slate-400 hover:bg-slate-100">×</button></div>
+                <div className="grid gap-4 p-5">
+                  <label className="text-[9px] font-semibold text-slate-600">Full name<input name="name" required autoComplete="name" placeholder="e.g. Taylor Morgan" className="mt-1.5 h-10 w-full rounded-[9px] border border-slate-200 px-3 text-[10px] outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"/></label>
+                  <label className="text-[9px] font-semibold text-slate-600">Work email<input name="email" type="email" required autoComplete="email" placeholder="name@company.com" className="mt-1.5 h-10 w-full rounded-[9px] border border-slate-200 px-3 text-[10px] outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"/></label>
+                  <label className="text-[9px] font-semibold text-slate-600">Role<select name="role" className="mt-1.5 h-10 w-full rounded-[9px] border border-slate-200 bg-white px-3 text-[10px] outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"><option>User</option>{role === "Superadmin" && <option>Admin</option>}</select><span className="mt-1 block text-[8px] font-normal text-slate-400">You can adjust module rights after creating the account.</span></label>
                 </div>
-                <div className="h-14 px-5 border-t border-slate-100 flex items-center justify-end gap-2"><button type="button" onClick={() => setUserModal(false)} className="h-8 px-3 rounded-[8px] border border-slate-200 text-[11px] font-bold text-slate-500">Cancel</button><button type="submit" className="h-8 px-4 rounded-[8px] bg-[#2563eb] text-white text-[11px] font-bold">Save</button></div>
+                <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3"><button type="button" onClick={() => setUserModal(false)} className="h-8 rounded-[8px] border border-slate-200 px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Cancel</button><button type="submit" className="h-8 rounded-[8px] bg-[#2563eb] px-3.5 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add user</button></div>
               </form>
             </div>
           )}
 
           {rightsModal && (
-            <div className="fixed inset-0 z-50 bg-slate-950/35 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setRightsModal(null); }}>
-              <div className="w-full max-w-[620px] max-h-[90vh] overflow-y-auto rounded-[14px] bg-white shadow-xl border border-slate-200">
-                <div className="h-14 px-5 border-b border-slate-100 flex items-center justify-between"><div><h2 className="text-[13px] font-bold">Rights</h2><p className="text-[9px] text-slate-400">{rightsModal}</p></div><button onClick={() => setRightsModal(null)} className="text-slate-400">x</button></div>
-                <div className="p-5 space-y-4">
-                  {["Customer","Product","Human Resources","Sales","Reports"].map((module) => (
-                    <div key={module} className="rounded-[10px] border border-slate-200 p-4">
-                      <div className="flex items-center justify-between mb-3"><label className="flex items-center gap-2 text-[11px] font-bold"><input type="checkbox" defaultChecked={module === "Customer" || module === "Reports"} />{module}</label><button className="text-[9px] font-bold text-[#0f766e]" onClick={() => setRightsModal(rightsModal)}>All / None</button></div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[10px] text-slate-600">
-                        {(module === "Customer" ? ["Add Customer","Edit Customer","Delete Customer"] : module === "Product" ? ["Add Product","Edit Product","Delete Product","Add Price","Edit Price","Delete Price"] : module === "Human Resources" ? ["Add Job","Edit Job","Delete Job","Add Department","Edit Department","Delete Department","Add Employee","Edit Employee","Delete Employee","View Job History","Add Job History","Edit Job History","Delete Job History"] : module === "Sales" ? ["Add Sale","Edit Sale","Delete Sale","View Sale Detail","Add Sale Detail","Edit Sale Detail","Delete Sale Detail"] : ["Top Customers","Product Master List","Top Products","Active Employees","All Employees","Employee Job History","Top Sales"]).map((right) => <label key={right} className="flex items-center gap-2"><input type="checkbox" defaultChecked={right.includes("View") || right.includes("Top") || right.includes("Master") || right.includes("Active") || right.includes("All")}/> {right}</label>)}
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/60 p-3 backdrop-blur-[3px]" onMouseDown={(event) => { if (event.target === event.currentTarget) closeRightsEditor(); }}>
+              <section role="dialog" aria-modal="true" aria-labelledby="rights-title" className="flex max-h-[94vh] w-full max-w-[960px] flex-col overflow-hidden rounded-[17px] border border-white/70 bg-white shadow-[0_32px_100px_rgba(15,23,42,.35)]">
+                <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 md:px-6">
+                  <div className="flex items-start gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-blue-50 text-[#1d4ed8]"><Icon name="shield" size={17}/></span><div><div className="flex flex-wrap items-center gap-2"><h2 id="rights-title" className="text-[14px] font-bold text-slate-900">Access rights</h2><span className="rounded-full bg-blue-50 px-2 py-0.5 text-[7px] font-bold uppercase tracking-[.12em] text-[#1d4ed8]">Granular permissions</span></div><p className="mt-1 text-[9px] text-slate-500">Choose what this account can view and manage.</p></div></div>
+                  <button type="button" aria-label="Close rights dialog" onClick={closeRightsEditor} className="flex h-7 w-7 items-center justify-center rounded-[7px] text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button>
+                </header>
+
+                <div className="grid grid-cols-1 min-h-0 min-w-0 flex-1 md:grid-cols-[225px_minmax(0,1fr)]">
+                  <aside className="min-w-0 border-b border-slate-100 bg-[#f8fafc] p-3.5 md:border-b-0 md:border-r">
+                    <div className="rounded-[10px] border border-slate-200 bg-white p-3">
+                      <div className="flex items-center gap-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-50 text-[9px] font-bold text-teal-800">{(selectedUser?.name ?? rightsModal).split(" ").map((part) => part[0]?.toUpperCase()).join("").slice(0, 2)}</span><span className="min-w-0"><span className="block truncate text-[9px] font-bold text-slate-800">{selectedUser?.name ?? rightsModal}</span><span className="block truncate text-[8px] text-slate-400">{rightsModal}</span></span></div>
+                      <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2"><span className="text-[8px] text-slate-500">Granted rights</span><span className="rounded-full bg-blue-50 px-2 py-0.5 text-[8px] font-bold text-[#1d4ed8]">{activeUserRights.length} / {totalRights}</span></div>
+                    </div>
+                    <div className="mb-1.5 mt-4 px-1.5 text-[7px] font-bold uppercase tracking-[.14em] text-slate-400">Permission modules</div>
+                    <nav aria-label="Permission modules" className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+                      {rightsCatalog.map((group) => {
+                        const granted = group.rights.filter((right) => activeUserRights.includes(right)).length;
+                        const selected = rightsModule === group.module;
+                        return <button type="button" key={group.module} aria-current={selected ? "page" : undefined} onClick={() => setRightsModule(group.module)} className={`flex shrink-0 items-center gap-2 rounded-[8px] px-2 py-2 text-left transition md:w-full ${selected ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-600 hover:bg-white hover:text-slate-900"}`}><Icon name={group.icon} size={13}/><span className="min-w-0 flex-1 truncate text-[8px] font-semibold">{group.module}</span><span className={`rounded-full px-1.5 py-0.5 text-[7px] font-bold ${selected ? "bg-white text-[#1d4ed8]" : "bg-slate-200/70 text-slate-500"}`}>{granted}/{group.rights.length}</span></button>;
+                      })}
+                    </nav>
+                    <div className="mt-4 hidden rounded-[9px] border border-teal-100 bg-teal-50/70 p-2.5 md:block"><p className="text-[8px] font-bold text-teal-900">Least privilege</p><p className="mt-1 text-[7px] leading-4 text-teal-800/75">Grant only the access needed for this person&apos;s role.</p></div>
+                  </aside>
+
+                  <div className="min-h-0 min-w-0 overflow-y-auto p-4 md:p-6">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div><p className="text-[8px] font-bold uppercase tracking-[.13em] text-slate-400">Configure module</p><h3 className="mt-1 text-[15px] font-bold text-slate-900">{activeRightsGroup.module}</h3><p className="mt-1 text-[9px] text-slate-500">Select the individual actions available in this module.</p></div>
+                      <div className="flex gap-1.5"><button type="button" onClick={() => toggleModulePermissions(activeRightsGroup.module, true)} className="h-7 rounded-[7px] border border-slate-200 px-2.5 text-[8px] font-bold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700">Select all</button><button type="button" onClick={() => toggleModulePermissions(activeRightsGroup.module, false)} className="h-7 rounded-[7px] border border-slate-200 px-2.5 text-[8px] font-bold text-slate-600 transition hover:bg-slate-50">Clear</button></div>
+                    </div>
+
+                    <div className="mt-4 overflow-hidden rounded-[10px] border border-slate-200">
+                      {(() => {
+                        const selectedCount = activeRightsGroup.rights.filter((right) => activeUserRights.includes(right)).length;
+                        const allSelected = selectedCount === activeRightsGroup.rights.length;
+                        return <div className="flex items-center justify-between border-b border-slate-100 bg-[#f8fafc] px-3.5 py-2.5">
+                          <label className="flex items-center gap-2 text-[9px] font-bold text-slate-800"><input type="checkbox" aria-label={`Select all ${activeRightsGroup.module} rights`} aria-checked={selectedCount === 0 ? false : allSelected ? true : "mixed"} checked={allSelected} onChange={(event) => toggleModulePermissions(activeRightsGroup.module, event.target.checked)} className="h-3.5 w-3.5 rounded accent-blue-600"/>{activeRightsGroup.module} access</label>
+                          <span className="text-[8px] text-slate-400">{selectedCount} of {activeRightsGroup.rights.length} selected</span>
+                        </div>;
+                      })()}
+                      <div className="grid gap-px bg-slate-100 sm:grid-cols-2">
+                        {activeRightsGroup.rights.map((right, index) => {
+                          const detail = right.startsWith("View") ? "Read-only access to records and detail views." : right.startsWith("Delete") ? "Remove or deactivate existing records." : right.startsWith("Edit") ? "Update existing records and fields." : right.startsWith("Add") ? "Create new records in this module." : `Open the ${right.toLowerCase()} report.`;
+                          return <label key={right} className={`flex cursor-pointer items-start gap-2.5 bg-white px-3.5 py-3 transition hover:bg-blue-50/40 ${index % 2 === 0 ? "sm:border-r sm:border-slate-100" : ""}`}>
+                            <input type="checkbox" checked={activeUserRights.includes(right)} onChange={() => togglePermission(right)} className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-blue-600"/>
+                            <span><span className="block text-[9px] font-semibold text-slate-800">{right}</span><span className="mt-0.5 block text-[7px] leading-4 text-slate-400">{detail}</span></span>
+                          </label>;
+                        })}
                       </div>
                     </div>
-                  ))}
+                    <p className="mt-3 flex items-start gap-2 text-[8px] leading-4 text-slate-400"><Icon name="shield" size={11}/><span>Changes are staged until saved. The prototype keeps permission updates in page state only.</span></p>
+                  </div>
                 </div>
-                <div className="h-14 px-5 border-t border-slate-100 flex items-center justify-end gap-2"><button onClick={() => setRightsModal(null)} className="h-8 px-3 rounded-[8px] border border-slate-200 text-[11px] font-bold text-slate-500">Cancel</button><button onClick={() => setRightsModal(null)} className="h-8 px-4 rounded-[8px] bg-[#2563eb] text-white text-[11px] font-bold">Save Rights</button></div>
-              </div>
+
+                <footer className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-white px-5 py-3 sm:flex-row sm:items-center sm:justify-between md:px-6">
+                  <p className="text-[8px] text-slate-400"><strong className="text-slate-600">{activeUserRights.length} rights</strong> currently granted</p>
+                  <div className="flex justify-end gap-2"><button type="button" onClick={closeRightsEditor} className="h-8 rounded-[8px] border border-slate-200 px-3 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button><button type="button" onClick={saveRights} className="h-8 rounded-[8px] bg-[#2563eb] px-3.5 text-[9px] font-bold text-white shadow-[0_5px_12px_rgba(37,99,235,.15)] transition hover:bg-[#1d4ed8]">Save rights</button></div>
+                </footer>
+              </section>
             </div>
           )}
         </div>
