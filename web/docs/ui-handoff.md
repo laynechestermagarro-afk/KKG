@@ -41,20 +41,22 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 
 - Collect name, work email, password, and confirmation.
 - Passwords must match and be at least eight characters.
-- Explain that new registrations require administrator approval.
+- Explain that real registrations require administrator approval. In preview mode, state clearly that no account is created.
 - On success, the current prototype routes back to sign-in with a pending-registration query.
+- Sign-in confirms the pending request when Supabase is configured; preview mode explains that neither registration nor sign-in is real.
 
 ### Password recovery
 
 - Recovery must not reveal whether an email belongs to an account.
 - When Supabase is configured, send the reset email and show a generic confirmation.
 - In demo mode, clearly state that recovery email delivery is not configured.
-- The reset route accepts a new password and confirmation; errors remain visible in the form.
+- The reset route accepts a new password and confirmation; errors remain visible in the form. In preview mode, never imply that a password was changed.
 
 ### Main dashboard
 
 - The top section identifies the workspace snapshot and exposes **View orders** and **View reports** navigation.
 - Four KPI cards summarize customers, products, open orders, and revenue.
+- The notification control opens an explicit empty state in the prototype; it is not connected to a notification service.
 - Recent orders remain horizontally scrollable at narrow widths.
 - Quick actions navigate to their corresponding workspace modules.
 
@@ -81,6 +83,7 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 - ERP navigation collapses behind the mobile menu below the desktop breakpoint.
 - Keep account tables horizontally scrollable instead of squeezing action controls.
 - Keep dialog footers visible while long permission lists scroll.
+- Keep authentication inputs at least 16px on phone widths to prevent browser auto-zoom and improve legibility.
 - Use semantic headings, associated form labels, accessible names for icon-only controls, `aria-pressed` for status filters, and `role="dialog"` / `aria-modal="true"` for modal flows.
 - Keyboard users must be able to reach every input, filter, action, dialog control, and module selector. Focus indicators must remain visible.
 
@@ -113,3 +116,4 @@ Before production use:
 - In the rights editor, toggle one right, switch modules, and confirm the draft remains; save and reopen to confirm it persists for the page session.
 - Cancel and backdrop-close after changing a right; reopen and confirm the unsaved draft was discarded.
 - Test the modal at phone width, keyboard navigation, and empty search results.
+- Verify registration success feedback, preview-mode disclosures, and the notification empty state.
