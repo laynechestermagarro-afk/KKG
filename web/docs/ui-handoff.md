@@ -10,6 +10,7 @@ This handoff covers the current high-fidelity UI for:
 - Main dashboard: `/`
 - Customer directory and customer profile: select **Customers** in the application navigation
 - Product catalog and price history: select **Products** in the application navigation
+- Payment register and customer balances: select **Payments** in the application navigation
 - Human Resources employee directory/profile, department/job directories, and job-history timeline: select **Human Resources**, then **Employees**, **Jobs**, or **Departments**
 - User management: select **User Management** in the application navigation
 - Rights editor: select **Manage rights** for an eligible account
@@ -113,7 +114,19 @@ The interactive screens in `src/components/hr-organization-screens.tsx` are the 
 
 **Key interactions and role differences:** Add/remove lines, change quantities, and select products to update line and sale totals immediately. Products with no price effective on the selected date cannot be selected. Customer, at least one priced product, and positive quantities are required before saving; the user can cancel and return to Sales. The sales date determines price lookup, including after date changes. User preview is read-only and cannot create a sale.
 
-**Prototype boundary:** Sales and line items are client-side preview state only; saving appends to the in-memory transaction list and refresh clears it. No API/database persistence, tax, discounts, inventory reservation, or payment behavior is implemented. Production integration must revalidate customer/product status and effective prices on the server and persist the transaction and its lines atomically.
+**Prototype boundary:** Sales and line items are client-side preview state only; saving appends to the in-memory transaction list and refresh clears it. Sales entry does not calculate tax or discounts, reserve inventory, or record payments. Production integration must revalidate customer/product status and effective prices on the server and persist the transaction and its lines atomically.
+
+### Payment register and customer balances (Sprint 5 wireframe)
+
+**Design rationale:** Keep payment history separate from customer receivables so staff can review what was recorded and what is still due without confusing either with a payment processor or bank reconciliation.
+
+**Layout and component structure:** The **Payments** workspace has Payments and Customer balances tabs. The payment register summarizes recorded payments, collected amount, and outstanding amount, then lists payment reference, customer, sale, date, method, and amount. Customer balances shows open sales with payment terms, sale/due dates, paid amount, remaining balance, and a clear overdue/open state. Both lists have search and keep table overflow inside their card.
+
+**Key interactions and role differences:** Superadmin and Admin previews can record a payment against one open sale. The form derives the customer from the selected sale, defaults the amount to its remaining balance, and prevents zero or over-balance entries; partial payments leave a recalculated balance. Due dates are derived from `Net N` terms; COD and Prepaid are due on the sale date. User preview can view payment and balance information but cannot record payments. Payment search can be cleared, and empty/no-match states offer recovery text.
+
+**Prototype boundary:** Payment entries and balances are demo page state and reset on refresh. Recording a payment does not move funds, call a payment provider, or persist to a database. Sample payment fixtures make partial, paid, and overdue states visible. Production integration must authorize payment creation server-side, validate the open balance and customer/sale relationship transactionally, store an auditable payment allocation, and reconcile actual processor/bank results before treating funds as settled.
+
+**Suggested shadcn/ui mapping:** Tabs, Card, Input, Select, Table, Badge, Button, and Alert. The current project uses its existing React and Tailwind patterns and does not add shadcn/ui dependencies for the prototype.
 
 ### Human Resources — Departments and Jobs (Sprint 3 hi-fi mockups)
 
@@ -216,6 +229,10 @@ Before production use:
 - Verify changing products and quantities updates line totals, subtotal, and total; adding/removing lines updates the line count; zero/negative quantities and missing required details block saving.
 - Save a valid sale and confirm it appears in the Sales directory; cancel a draft and confirm it is not added. Verify User preview cannot start or save a sale.
 - At phone width, verify line-item cards remain within the page with no document-level horizontal scrolling; at wider widths, verify the table scrolls within its own container.
+- In Payments, verify seeded payment history, collected totals, search/clear behavior, and Customer balances totals and terms-based due dates.
+- Record full and partial payments against open sales; verify the customer is derived from the sale, the amount defaults to the current balance, overpayments and non-positive amounts are rejected, and balances recalculate after saving.
+- Verify User preview can inspect payments and balances but cannot record a payment; confirm payment actions are labeled preview-only and do not imply that funds moved.
+- At phone width, verify payment and balance tables scroll inside their cards without page-level horizontal overflow; confirm the payment form stacks into a readable single column.
 - Search and each user status filter update the directory and counts.
 - Approve, block, and unblock update the demo row state.
 - In the rights editor, toggle one right, switch modules, and confirm the draft remains; save and reopen to confirm it persists for the page session.

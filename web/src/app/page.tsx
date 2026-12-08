@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { HROrganizationScreens } from "@/components/hr-organization-screens";
 import { calculateSaleTotal, getPriceEntryAsOf } from "@/lib/sales-pricing";
+import { calculateBalance, calculateDueDate, getBalanceStatus } from "@/lib/payment-balances";
 
 type Role = "Superadmin" | "Admin" | "User";
 type ModuleName =
@@ -12,6 +13,7 @@ type ModuleName =
   | "Products"
   | "Human Resources"
   | "Sales"
+  | "Payments"
   | "Reports"
   | "User Management"
   | "System Settings";
@@ -58,6 +60,27 @@ type SaleRecord = {
   total: number;
 };
 
+type PaymentMethod = "Cash" | "Bank transfer" | "Card" | "Check";
+
+type PaymentRecord = {
+  code: string;
+  saleCode: string;
+  customerCode: string;
+  customerName: string;
+  paymentDate: string;
+  method: PaymentMethod;
+  reference: string;
+  amount: number;
+};
+
+type PaymentDraft = {
+  saleCode: string;
+  paymentDate: string;
+  method: PaymentMethod;
+  reference: string;
+  amount: string;
+};
+
 type SaleDraftLine = {
   id: number;
   productCode: string;
@@ -83,6 +106,7 @@ const navItems: { label: ModuleName; icon: string }[] = [
   { label: "Products", icon: "box" },
   { label: "Human Resources", icon: "briefcase" },
   { label: "Sales", icon: "cart" },
+  { label: "Payments", icon: "wallet" },
   { label: "Reports", icon: "chart" },
   { label: "User Management", icon: "shield" },
   { label: "System Settings", icon: "settings" },
@@ -103,6 +127,7 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
     box: <><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></>,
     briefcase: <><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16M2 12h20"/></>,
     cart: <><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></>,
+    wallet: <><rect x="2" y="5" width="20" height="15" rx="2"/><path d="M2 9h20M16 15h.01M6 5V3h13"/></>,
     chart: <><path d="M3 3v18h18"/><path d="m7 16 4-4 4 3 5-8"/></>,
     shield: <><path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V5l8-3 8 3Z"/><path d="m9 12 2 2 4-4"/></>,
     settings: <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-2.83 2.83-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21h-4v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06-2.83-2.83.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3v-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06 2.83-2.83.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3h4v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06 2.83 2.83-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21v4h-.09A1.65 1.65 0 0 0 19.4 15Z"/></>,
@@ -186,6 +211,15 @@ export default function Home() {
     { code: "T-002", customerCode: "C-002", customerName: "Globex Industries", saleDate: "2026-10-02", employeeName: "Maria Santos", lineItems: [], total: 510 },
     { code: "T-003", customerCode: "C-003", customerName: "Soylent LLC", saleDate: "2026-10-03", employeeName: "Juan Reyes", lineItems: [], total: 140 },
   ]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([
+    { code: "PAY-002", saleCode: "T-002", customerCode: "C-002", customerName: "Globex Industries", paymentDate: "2026-10-20", method: "Bank transfer", reference: "TRF-1020-04", amount: 510 },
+    { code: "PAY-001", saleCode: "T-001", customerCode: "C-001", customerName: "Acme Corporation", paymentDate: "2026-10-12", method: "Cash", reference: "RCPT-1012", amount: 100 },
+  ]);
+  const [paymentTab, setPaymentTab] = useState<"Payments" | "Balances">("Payments");
+  const [paymentDraft, setPaymentDraft] = useState<PaymentDraft | null>(null);
+  const [paymentFormError, setPaymentFormError] = useState("");
+  const [paymentNotice, setPaymentNotice] = useState("");
+  const [paymentQuery, setPaymentQuery] = useState("");
   const [saleDraft, setSaleDraft] = useState<SaleDraft | null>(null);
   const [nextSaleLineId, setNextSaleLineId] = useState(2);
   const [saleFormError, setSaleFormError] = useState("");
@@ -195,7 +229,7 @@ export default function Home() {
     ? navItems
     : role === "Admin"
       ? navItems.filter((item) => item.label !== "System Settings")
-      : navItems.filter((item) => ["Dashboard", "Customers", "Products", "Human Resources", "Sales", "Reports"].includes(item.label));
+      : navItems.filter((item) => ["Dashboard", "Customers", "Products", "Human Resources", "Sales", "Payments", "Reports"].includes(item.label));
 
   const visibleCustomers = useMemo(() => customers.filter((customer) => {
     if (role === "User" && customer.status !== "Active") return false;
@@ -259,13 +293,102 @@ export default function Home() {
     setNotificationsOpen(false);
   }
 
+  function getTodayDate() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  }
+
+  function getSaleBalance(sale: SaleRecord) {
+    return calculateBalance(sale.total, payments.filter((payment) => payment.saleCode === sale.code));
+  }
+
+  function startPaymentDraft() {
+    if (role === "User") return;
+    const firstOpenSale = sales.find((sale) => getSaleBalance(sale) > 0);
+    setPaymentDraft({
+      saleCode: firstOpenSale?.code ?? "",
+      paymentDate: getTodayDate(),
+      method: "Bank transfer",
+      reference: "",
+      amount: firstOpenSale ? getSaleBalance(firstOpenSale).toFixed(2) : "",
+    });
+    setPaymentFormError("");
+    setPaymentNotice("");
+    setPaymentTab("Payments");
+  }
+
+  function updatePaymentDraft(patch: Partial<PaymentDraft>) {
+    setPaymentDraft((current) => current ? { ...current, ...patch } : current);
+    setPaymentFormError("");
+  }
+
+  function selectPaymentSale(saleCode: string) {
+    const sale = sales.find((item) => item.code === saleCode);
+    setPaymentDraft((current) => current ? {
+      ...current,
+      saleCode,
+      amount: sale ? getSaleBalance(sale).toFixed(2) : "",
+    } : current);
+    setPaymentFormError("");
+  }
+
+  function savePayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (role === "User" || !paymentDraft) return;
+
+    const sale = sales.find((item) => item.code === paymentDraft.saleCode);
+    if (!sale) {
+      setPaymentFormError("Choose a sale with an outstanding balance.");
+      return;
+    }
+
+    const outstanding = getSaleBalance(sale);
+    if (outstanding <= 0) {
+      setPaymentFormError("This sale has no outstanding balance.");
+      return;
+    }
+    if (!paymentDraft.paymentDate) {
+      setPaymentFormError("Choose a payment date.");
+      return;
+    }
+    const amount = Number(paymentDraft.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setPaymentFormError("Enter a payment amount greater than zero.");
+      return;
+    }
+    const roundedAmount = Math.round((amount + Number.EPSILON) * 100) / 100;
+    if (roundedAmount > outstanding) {
+      setPaymentFormError(`Payment cannot exceed the remaining balance of $${outstanding.toFixed(2)}.`);
+      return;
+    }
+
+    const nextNumber = payments.reduce((highest, payment) => {
+      const number = Number(payment.code.match(/\d+$/)?.[0] ?? 0);
+      return Math.max(highest, number);
+    }, 0) + 1;
+    const record: PaymentRecord = {
+      code: `PAY-${String(nextNumber).padStart(3, "0")}`,
+      saleCode: sale.code,
+      customerCode: sale.customerCode,
+      customerName: sale.customerName,
+      paymentDate: paymentDraft.paymentDate,
+      method: paymentDraft.method,
+      reference: paymentDraft.reference.trim(),
+      amount: roundedAmount,
+    };
+
+    setPayments((current) => [record, ...current]);
+    setPaymentDraft(null);
+    setPaymentFormError("");
+    setPaymentTab("Payments");
+    setPaymentNotice(`${record.code} was recorded in this preview.`);
+  }
+
   function startSaleDraft() {
     if (role === "User") return;
-    const now = new Date();
-    const saleDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     setSaleDraft({
       customerCode: "",
-      saleDate,
+      saleDate: getTodayDate(),
       employeeName: "Juan Reyes",
       lineItems: [{ id: 1, productCode: "", quantity: 1 }],
     });
@@ -1181,6 +1304,249 @@ export default function Home() {
     );
   }
 
+  function renderPayments() {
+    const formatCurrency = (amount: number) => new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+    }).format(amount);
+    const formatDate = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+    const today = getTodayDate();
+    const balanceRows = sales.map((sale) => {
+      const customer = customers.find((item) => item.code === sale.customerCode);
+      const salePayments = payments.filter((payment) => payment.saleCode === sale.code);
+      const balance = calculateBalance(sale.total, salePayments);
+      const dueDate = calculateDueDate(sale.saleDate, customer?.terms ?? "COD");
+      return {
+        sale,
+        terms: customer?.terms ?? "COD",
+        paid: salePayments.reduce((total, payment) => total + payment.amount, 0),
+        balance,
+        dueDate,
+        status: getBalanceStatus(balance, dueDate, today),
+      };
+    });
+    const openBalanceRows = balanceRows.filter((row) => row.balance > 0);
+    const totalCollected = payments.reduce((total, payment) => total + payment.amount, 0);
+    const totalOutstanding = openBalanceRows.reduce((total, row) => total + row.balance, 0);
+    const overdueBalance = openBalanceRows
+      .filter((row) => row.status === "Overdue")
+      .reduce((total, row) => total + row.balance, 0);
+    const filteredPayments = payments.filter((payment) => (
+      `${payment.code} ${payment.saleCode} ${payment.customerName} ${payment.method} ${payment.reference}`
+        .toLowerCase()
+        .includes(paymentQuery.trim().toLowerCase())
+    ));
+    const filteredBalances = openBalanceRows.filter((row) => (
+      `${row.sale.code} ${row.sale.customerName} ${row.terms} ${row.dueDate}`
+        .toLowerCase()
+        .includes(paymentQuery.trim().toLowerCase())
+    ));
+    const selectedSale = balanceRows.find((row) => row.sale.code === paymentDraft?.saleCode);
+    const enteredAmount = Number(paymentDraft?.amount) || 0;
+    const exceedsBalance = Boolean(selectedSale && enteredAmount > selectedSale.balance);
+    const remainingAfterPayment = selectedSale
+      ? calculateBalance(selectedSale.balance, [{ amount: enteredAmount }])
+      : 0;
+
+    if (paymentDraft) {
+      return (
+        <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+          <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Finance / payments</p>
+              <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Record payment</h1>
+              <p className="mt-1 text-[11px] text-slate-500">Apply a customer payment to one sale and review the remaining balance.</p>
+            </div>
+            <button type="button" onClick={() => { setPaymentDraft(null); setPaymentFormError(""); }} className="inline-flex h-9 items-center justify-center rounded-[9px] border border-slate-200 bg-white px-3 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50">
+              Back to payments
+            </button>
+          </section>
+
+          <form onSubmit={savePayment} className="space-y-5">
+            {paymentFormError && <p role="alert" className="rounded-[10px] border border-rose-100 bg-rose-50 px-4 py-3 text-[10px] font-medium text-rose-700">{paymentFormError}</p>}
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+              <section aria-labelledby="payment-details-heading" className="min-w-0 rounded-[14px] border border-[#e7eaf0] bg-white p-5 shadow-[0_3px_12px_rgba(15,23,42,.025)] sm:p-6">
+                <header className="mb-5">
+                  <h2 id="payment-details-heading" className="text-[12px] font-bold text-slate-900">Payment details</h2>
+                  <p className="mt-1 text-[9px] text-slate-400">Choose an open sale; the customer is taken from its transaction.</p>
+                </header>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="text-[10px] font-semibold text-slate-700 sm:col-span-2">Sale <span className="text-rose-500">*</span>
+                    <select aria-label="Payment sale" value={paymentDraft.saleCode} onChange={(event) => selectPaymentSale(event.target.value)} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">
+                      <option value="">Select an open sale</option>
+                      {openBalanceRows.map((row) => <option key={row.sale.code} value={row.sale.code}>{row.sale.code} · {row.sale.customerName} — {formatCurrency(row.balance)} due</option>)}
+                    </select>
+                  </label>
+                  <label className="text-[10px] font-semibold text-slate-700">Payment date <span className="text-rose-500">*</span>
+                    <input aria-label="Payment date" type="date" value={paymentDraft.paymentDate} onChange={(event) => updatePaymentDraft({ paymentDate: event.target.value })} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                  </label>
+                  <label className="text-[10px] font-semibold text-slate-700">Payment method <span className="text-rose-500">*</span>
+                    <select aria-label="Payment method" value={paymentDraft.method} onChange={(event) => updatePaymentDraft({ method: event.target.value as PaymentMethod })} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">
+                      <option>Bank transfer</option><option>Cash</option><option>Card</option><option>Check</option>
+                    </select>
+                  </label>
+                  <label className="text-[10px] font-semibold text-slate-700">Customer
+                    <input aria-label="Payment customer" readOnly value={selectedSale?.sale.customerName ?? ""} placeholder="Selected from sale" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[11px] text-slate-600 outline-none"/>
+                  </label>
+                  <label className="text-[10px] font-semibold text-slate-700">Reference (optional)
+                    <input aria-label="Payment reference" value={paymentDraft.reference} onChange={(event) => updatePaymentDraft({ reference: event.target.value })} placeholder="Receipt or transfer reference" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                  </label>
+                  <label className="text-[10px] font-semibold text-slate-700 sm:col-span-2">Amount (USD) <span className="text-rose-500">*</span>
+                    <div className="mt-1.5 flex h-10 items-center rounded-[8px] border border-slate-200 px-3 focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-100/70">
+                      <span className="text-[11px] text-slate-400">$</span>
+                      <input aria-label="Payment amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={paymentDraft.amount} onChange={(event) => updatePaymentDraft({ amount: event.target.value })} className="h-full w-full border-0 bg-transparent pl-2 text-[11px] text-slate-800 outline-none"/>
+                    </div>
+                    <span className="mt-1 block text-[8px] font-normal text-slate-400">Cannot exceed the selected sale&apos;s remaining balance.</span>
+                  </label>
+                </div>
+                {!openBalanceRows.length && <p className="mt-4 rounded-[9px] bg-slate-50 px-3 py-2 text-[9px] text-slate-500">There are no open sale balances to receive a payment against.</p>}
+              </section>
+
+              <aside aria-label="Payment summary" className="h-fit rounded-[14px] border border-[#e7eaf0] bg-white p-5 shadow-[0_3px_12px_rgba(15,23,42,.025)] lg:sticky lg:top-5">
+                <h2 className="text-[12px] font-bold text-slate-900">Balance summary</h2>
+                <p className="mt-1 text-[9px] text-slate-400">Review this allocation before recording.</p>
+                <dl className="mt-5 space-y-3 text-[9px]">
+                  <div className="flex justify-between gap-3"><dt className="text-slate-500">Customer</dt><dd className="max-w-[170px] truncate text-right font-semibold text-slate-700">{selectedSale?.sale.customerName ?? "Not selected"}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-slate-500">Sale</dt><dd className="font-semibold text-slate-700">{selectedSale?.sale.code ?? "—"}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-slate-500">Open balance</dt><dd className="font-semibold text-slate-700">{formatCurrency(selectedSale?.balance ?? 0)}</dd></div>
+                </dl>
+                <div className="mt-5 border-t border-slate-100 pt-4">
+                  <div className="flex justify-between text-[10px] text-slate-500"><span>Payment amount</span><span>{formatCurrency(enteredAmount)}</span></div>
+                  <div className="mt-3 flex items-end justify-between gap-3"><span className={`text-[10px] font-bold ${exceedsBalance ? "text-rose-700" : "text-slate-800"}`}>{exceedsBalance ? "Over balance by" : "Balance after"}</span><span className={`text-[21px] font-bold tracking-tight ${exceedsBalance ? "text-rose-700" : "text-slate-900"}`}>{formatCurrency(exceedsBalance && selectedSale ? enteredAmount - selectedSale.balance : remainingAfterPayment)}</span></div>
+                </div>
+                <div className="mt-5 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => { setPaymentDraft(null); setPaymentFormError(""); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button>
+                  <button type="submit" disabled={!openBalanceRows.length} className="h-9 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white shadow-[0_5px_12px_rgba(37,99,235,.15)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-50">Record payment</button>
+                </div>
+                <p className="mt-3 text-[8px] leading-4 text-slate-400">Preview only. This records a sample payment; it does not move funds.</p>
+              </aside>
+            </div>
+          </form>
+        </div>
+      );
+    }
+
+    const tabButtonClass = (tab: "Payments" | "Balances") => `border-b-2 px-4 py-3 text-[10px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 ${paymentTab === tab ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-800"}`;
+
+    return (
+      <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Finance / accounts receivable</p>
+            <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Payments &amp; balances</h1>
+            <p className="mt-1 text-[11px] text-slate-500">Review payment history and customer balances from recorded sales.</p>
+          </div>
+          {role !== "User" && <div className="flex flex-col items-start gap-1 sm:items-end">
+            <button type="button" disabled={!openBalanceRows.length} onClick={startPaymentDraft} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-50">
+              <span aria-hidden="true" className="text-base leading-none">+</span>Record payment
+            </button>
+            {!openBalanceRows.length && <span className="text-[8px] text-slate-400">No outstanding balances</span>}
+          </div>}
+        </section>
+
+        {paymentNotice && <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-[10px] border border-emerald-100 bg-emerald-50 px-4 py-3 text-[10px] text-emerald-800">
+          <span>{paymentNotice}</span>
+          <button type="button" aria-label="Dismiss payment update" onClick={() => setPaymentNotice("")} className="flex h-7 w-7 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100">×</button>
+        </div>}
+
+        <div className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+          <div role="tablist" aria-label="Payment views" className="flex border-b border-slate-100 px-2">
+            <button type="button" role="tab" id="payments-tab" aria-controls="payments-panel" aria-selected={paymentTab === "Payments"} onClick={() => { setPaymentTab("Payments"); setPaymentQuery(""); }} className={tabButtonClass("Payments")}>Payments</button>
+            <button type="button" role="tab" id="balances-tab" aria-controls="balances-panel" aria-selected={paymentTab === "Balances"} onClick={() => { setPaymentTab("Balances"); setPaymentQuery(""); }} className={tabButtonClass("Balances")}>Customer balances</button>
+          </div>
+
+          {paymentTab === "Payments" ? <section role="tabpanel" id="payments-panel" aria-labelledby="payments-tab" className="space-y-5 p-5 sm:p-6">
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                { label: "Payments recorded", value: payments.length, helper: "Preview payment entries", icon: "wallet" },
+                { label: "Collected", value: formatCurrency(totalCollected), helper: "Applied to sales", icon: "chart" },
+                { label: "Outstanding", value: formatCurrency(totalOutstanding), helper: `${openBalanceRows.length} open sales`, icon: "cart" },
+              ].map((stat) => <article key={stat.label} className="rounded-[12px] border border-[#e7eaf0] bg-white p-4">
+                <div className="flex items-center justify-between"><span className="text-[9px] font-semibold text-slate-500">{stat.label}</span><span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-slate-50 text-slate-500"><Icon name={stat.icon} size={15}/></span></div>
+                <div className="mt-2 text-[20px] font-bold tracking-tight text-slate-900">{stat.value}</div><p className="mt-0.5 text-[8px] text-slate-400">{stat.helper}</p>
+              </article>)}
+            </div>
+
+            <section aria-label="Payment history" className="overflow-hidden rounded-[12px] border border-[#e7eaf0]">
+              <header className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div><h2 className="text-[12px] font-bold text-slate-900">Payment history</h2><p className="mt-1 text-[9px] text-slate-400">Search by payment, customer, sale, method, or reference.</p></div>
+                <div className="relative w-full sm:max-w-[300px]">
+                  <input aria-label="Search payments" value={paymentQuery} onChange={(event) => setPaymentQuery(event.target.value)} placeholder="Search payments" className="h-9 w-full rounded-[8px] border border-slate-200 bg-white pl-3 pr-9 text-[10px] outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                  {paymentQuery && <button type="button" aria-label="Clear payment search" onClick={() => setPaymentQuery("")} className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700">×</button>}
+                </div>
+              </header>
+              {filteredPayments.length ? <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left">
+                  <thead><tr className="h-10 bg-slate-50 text-[8px] font-bold uppercase tracking-[.1em] text-slate-400">
+                    <th className="px-4">Payment</th><th className="px-3">Customer</th><th className="px-3">Sale</th><th className="px-3">Date</th><th className="px-3">Method / reference</th><th className="px-4 text-right">Amount</th>
+                  </tr></thead>
+                  <tbody>{filteredPayments.map((payment) => <tr key={payment.code} className="h-[56px] border-t border-slate-100 text-[10px] hover:bg-slate-50/70">
+                    <td className="px-4 font-bold text-slate-700">{payment.code}</td>
+                    <td className="px-3 font-semibold text-slate-700">{payment.customerName}</td>
+                    <td className="px-3 text-slate-600">{payment.saleCode}</td>
+                    <td className="px-3 text-slate-500">{formatDate(payment.paymentDate)}</td>
+                    <td className="px-3"><span className="block font-medium text-slate-700">{payment.method}</span><span className="mt-0.5 block text-[8px] text-slate-400">{payment.reference || "No reference"}</span></td>
+                    <td className="px-4 text-right font-bold text-slate-800">{formatCurrency(payment.amount)}</td>
+                  </tr>)}</tbody>
+                </table>
+              </div> : <div className="px-5 py-10 text-center">
+                <p className="text-[11px] font-semibold text-slate-700">{payments.length ? "No payments match this search" : "No payments recorded"}</p>
+                <p className="mt-1 text-[9px] text-slate-400">{payments.length ? "Try another payment, customer, sale, or reference." : "Record a payment against an open sale to start the payment history."}</p>
+                {paymentQuery && <button type="button" onClick={() => setPaymentQuery("")} className="mt-3 h-8 rounded-[8px] border border-slate-200 px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search</button>}
+              </div>}
+            </section>
+          </section> : <section role="tabpanel" id="balances-panel" aria-labelledby="balances-tab" className="space-y-5 p-5 sm:p-6">
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                { label: "Open sales", value: openBalanceRows.length, helper: "Transactions with an amount due", icon: "cart" },
+                { label: "Total outstanding", value: formatCurrency(totalOutstanding), helper: "Remaining customer balances", icon: "wallet" },
+                { label: "Overdue", value: formatCurrency(overdueBalance), helper: "Past their terms-based due date", icon: "chart" },
+              ].map((stat) => <article key={stat.label} className="rounded-[12px] border border-[#e7eaf0] bg-white p-4">
+                <div className="flex items-center justify-between"><span className="text-[9px] font-semibold text-slate-500">{stat.label}</span><span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-slate-50 text-slate-500"><Icon name={stat.icon} size={15}/></span></div>
+                <div className="mt-2 text-[20px] font-bold tracking-tight text-slate-900">{stat.value}</div><p className="mt-0.5 text-[8px] text-slate-400">{stat.helper}</p>
+              </article>)}
+            </div>
+
+            <section aria-label="Outstanding customer balances" className="overflow-hidden rounded-[12px] border border-[#e7eaf0]">
+              <header className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div><h2 className="text-[12px] font-bold text-slate-900">Outstanding balances</h2><p className="mt-1 text-[9px] text-slate-400">Each row is a sale; due dates follow the customer&apos;s payment terms.</p></div>
+                <div className="relative w-full sm:max-w-[300px]">
+                  <input aria-label="Search balances" value={paymentQuery} onChange={(event) => setPaymentQuery(event.target.value)} placeholder="Search customer or sale" className="h-9 w-full rounded-[8px] border border-slate-200 bg-white pl-3 pr-9 text-[10px] outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                  {paymentQuery && <button type="button" aria-label="Clear balance search" onClick={() => setPaymentQuery("")} className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700">×</button>}
+                </div>
+              </header>
+              {filteredBalances.length ? <div className="overflow-x-auto">
+                <table className="w-full min-w-[850px] text-left">
+                  <thead><tr className="h-10 bg-slate-50 text-[8px] font-bold uppercase tracking-[.1em] text-slate-400">
+                    <th className="px-4">Customer / sale</th><th className="px-3">Terms</th><th className="px-3">Sale date</th><th className="px-3">Due date</th><th className="px-3 text-right">Paid</th><th className="px-3 text-right">Balance</th><th className="px-4">Status</th>
+                  </tr></thead>
+                  <tbody>{filteredBalances.map((row) => <tr key={row.sale.code} className="h-[60px] border-t border-slate-100 text-[10px] hover:bg-slate-50/70">
+                    <td className="px-4"><span className="block font-semibold text-slate-700">{row.sale.customerName}</span><span className="mt-0.5 block text-[8px] text-slate-400">{row.sale.code}</span></td>
+                    <td className="px-3 text-slate-500">{row.terms}</td>
+                    <td className="px-3 text-slate-500">{formatDate(row.sale.saleDate)}</td>
+                    <td className="px-3 text-slate-500">{formatDate(row.dueDate)}</td>
+                    <td className="px-3 text-right text-slate-600">{formatCurrency(row.paid)}</td>
+                    <td className="px-3 text-right font-bold text-slate-800">{formatCurrency(row.balance)}</td>
+                    <td className="px-4"><span className={`inline-flex rounded-full px-2 py-1 text-[8px] font-bold ${row.status === "Overdue" ? "bg-rose-50 text-rose-700" : row.status === "Due today" ? "bg-amber-50 text-amber-700" : "bg-blue-50 text-blue-700"}`}>{row.status}</span></td>
+                  </tr>)}</tbody>
+                </table>
+              </div> : <div className="px-5 py-10 text-center">
+                <p className="text-[11px] font-semibold text-slate-700">{openBalanceRows.length ? "No balances match this search" : "All sales are paid"}</p>
+                <p className="mt-1 text-[9px] text-slate-400">{openBalanceRows.length ? "Try another customer or sale number." : "There are no outstanding customer balances in this preview."}</p>
+                {paymentQuery && <button type="button" onClick={() => setPaymentQuery("")} className="mt-3 h-8 rounded-[8px] border border-slate-200 px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search</button>}
+              </div>}
+            </section>
+          </section>}
+          <footer className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[8px] leading-4 text-slate-500 sm:px-6">Preview only. Payment entries and balances are held in page state and reset on refresh; no funds are processed.</footer>
+        </div>
+      </div>
+    );
+  }
+
   function renderSimpleModule() {
     if (activeModule === "Human Resources") {
       return <HROrganizationScreens
@@ -1190,12 +1556,12 @@ export default function Home() {
         canViewJobHistory={role !== "User" || (userPermissions["alex@hope.local"] ?? []).includes("View Job History")}
       />;
     }
-    const content: Record<Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources" | "Sales">, { title: string; columns: string[]; rows: string[][] }> = {
+    const content: Record<Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources" | "Sales" | "Payments">, { title: string; columns: string[]; rows: string[][] }> = {
       "Reports": { title: "Reports", columns: ["Report","Description","Action"], rows: [["Top Customers","Who buys the most?","Print  Save PDF"],["Product Master List","Products and current prices","Print  Save PDF"],["Top Products","Top products by sales amount","Print  Save PDF"],["Active Employees","Employees currently working","Print  Save PDF"]] },
       "User Management": { title: "User Management", columns: ["Name","Email","Role","Status","Actions"], rows: [["Alex Rivera","alex@hope.local","User","Active","Block  Rights  Edit"],["Lisa Park","lisa@hope.local","Admin","Active","—"],["Juan Reyes","juan@hope.local","User","Blocked","Unblock  Rights  Edit"]] },
       "System Settings": { title: "System Settings", columns: ["Setting","Value","Action"], rows: [["Organization","Hope, Inc.","Edit"],["Currency","USD","Edit"],["Audit Logging","Enabled","Edit"]] },
     };
-    const page = content[activeModule as Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources" | "Sales">];
+    const page = content[activeModule as Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources" | "Sales" | "Payments">];
 
     if (activeModule === "User Management") {
       const selectedUser = managedUsers.find((user) => user.email === rightsModal);
@@ -1367,11 +1733,11 @@ export default function Home() {
               </button>
               <div id="notifications-panel" role="status" aria-live="polite" hidden={!notificationsOpen} className="absolute right-0 top-full z-20 mt-2 w-72 rounded-[12px] border border-slate-200 bg-white p-4 shadow-xl"><p className="text-[12px] font-bold text-slate-800">Notifications</p><p className="mt-2 text-[11px] font-semibold text-slate-700">You&apos;re all caught up</p><p className="mt-1 text-[10px] leading-4 text-slate-500">There are no new notifications in this preview.</p></div>
             </div>
-            <select aria-label="Preview role" value={role} onChange={(event) => { const nextRole = event.target.value as Role; setRole(nextRole); if (nextRole === "User") { setSaleDraft(null); setSaleFormError(""); if (activeModule === "System Settings") setActiveModule("Dashboard"); } }} className="hidden h-9 rounded-[9px] border border-[#e8eaf0] bg-white px-2.5 text-[11px] font-semibold text-slate-600 outline-none sm:block"><option>Superadmin</option><option>Admin</option><option>User</option></select>
+            <select aria-label="Preview role" value={role} onChange={(event) => { const nextRole = event.target.value as Role; setRole(nextRole); if (nextRole === "User") { setSaleDraft(null); setSaleFormError(""); setPaymentDraft(null); setPaymentFormError(""); if (activeModule === "System Settings") setActiveModule("Dashboard"); } }} className="hidden h-9 rounded-[9px] border border-[#e8eaf0] bg-white px-2.5 text-[11px] font-semibold text-slate-600 outline-none sm:block"><option>Superadmin</option><option>Admin</option><option>User</option></select>
             <button type="button" title="Sign out" aria-label="Sign out" onClick={() => { localStorage.removeItem("hope_session"); router.push("/login"); }} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#dbeafe] text-[11px] font-bold text-[#1d4ed8] ring-4 ring-[#f6f8fb]">AR</button>
           </div>
         </header>
-        {activeModule === "Dashboard" ? renderDashboard() : activeModule === "Customers" ? renderCustomers() : activeModule === "Products" ? renderProducts() : activeModule === "Sales" ? renderSales() : renderSimpleModule()}
+        {activeModule === "Dashboard" ? renderDashboard() : activeModule === "Customers" ? renderCustomers() : activeModule === "Products" ? renderProducts() : activeModule === "Sales" ? renderSales() : activeModule === "Payments" ? renderPayments() : renderSimpleModule()}
       </section>
     </main>
   );
