@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 
 type HRTab = "Employees" | "Jobs" | "Departments";
 type RecordStatus = "Active" | "Inactive";
@@ -245,6 +245,98 @@ function JobHistoryTimeline({
   );
 }
 
+export function ModalDialog({
+  role,
+  labelledBy,
+  describedBy,
+  onDismiss,
+  returnFocusElement,
+  className,
+  children,
+}: {
+  role: "dialog" | "alertdialog";
+  labelledBy: string;
+  describedBy?: string;
+  onDismiss: () => void;
+  returnFocusElement: HTMLElement | null;
+  className: string;
+  children: ReactNode;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dismissRef = useRef(onDismiss);
+
+  useEffect(() => {
+    dismissRef.current = onDismiss;
+  }, [onDismiss]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const activeDialog = dialog;
+
+    const focusableElements = () => Array.from(activeDialog.querySelectorAll<HTMLElement>(
+      "a[href], button:not([disabled]), input:not([disabled]):not([type='hidden']), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
+    )).filter((element) => element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
+    const initialFocus = activeDialog.querySelector<HTMLElement>("[autofocus]") ?? focusableElements()[0] ?? activeDialog;
+    initialFocus.focus();
+
+    function trapKeyboardFocus(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        dismissRef.current();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+      const focusable = focusableElements();
+      if (!focusable.length) {
+        event.preventDefault();
+        activeDialog.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const activeElement = document.activeElement;
+      if (!activeDialog.contains(activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && (activeElement === first || activeElement === activeDialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", trapKeyboardFocus, true);
+    return () => {
+      document.removeEventListener("keydown", trapKeyboardFocus, true);
+      if (returnFocusElement?.isConnected) returnFocusElement.focus();
+      else document.getElementById("hr-panel")?.focus();
+    };
+  }, [returnFocusElement]);
+
+  return (
+    <div
+      ref={dialogRef}
+      role={role}
+      aria-modal="true"
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
+      tabIndex={-1}
+      className={className}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) dismissRef.current();
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function HROrganizationScreens({
   activeTab,
   onTabChange,
@@ -271,6 +363,7 @@ export function HROrganizationScreens({
   const [formError, setFormError] = useState("");
   const [confirmation, setConfirmation] = useState<StatusConfirmation | null>(null);
   const [notice, setNotice] = useState("");
+  const [dialogTriggerElement, setDialogTriggerElement] = useState<HTMLElement | null>(null);
   const canManage = role !== "User";
   const isDepartmentView = activeTab === "Departments";
   const isJobView = activeTab === "Jobs";
@@ -335,6 +428,16 @@ export function HROrganizationScreens({
       .toLocaleLowerCase()
       .includes(normalizedEmployeeQuery);
   });
+  const employeeEmptyTitle = employees.length === 0
+    ? "No employee records yet"
+    : !canManage && !normalizedEmployeeQuery
+      ? "No current employees available"
+      : "No employees match your search or filters";
+  const employeeEmptyDescription = employees.length === 0
+    ? "Add an employee to start building the directory."
+    : !canManage && !normalizedEmployeeQuery
+      ? "There are no active employee records without a separation date in this preview."
+      : "Try a different search or clear the employee filters.";
   const departmentCounts = {
     Active: activeDepartments,
     Inactive: departments.length - activeDepartments,
@@ -371,7 +474,7 @@ export function HROrganizationScreens({
     setNotice("");
   }
 
-  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
+  function handleTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, currentIndex: number) {
     const tabs: HRTab[] = ["Employees", "Jobs", "Departments"];
     const offset = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (!offset) return;
@@ -383,7 +486,13 @@ export function HROrganizationScreens({
       ?.focus();
   }
 
+  function rememberDialogTrigger() {
+    const activeElement = document.activeElement;
+    setDialogTriggerElement(activeElement instanceof HTMLElement ? activeElement : null);
+  }
+
   function openEmployeeForm(record: Employee | null = null) {
+    rememberDialogTrigger();
     setEmployeeForm({ record });
     setEmployeeFormError("");
     setNotice("");
@@ -446,6 +555,7 @@ export function HROrganizationScreens({
   }
 
   function openForm(kind: "department" | "job", record: Department | Job | null = null) {
+    rememberDialogTrigger();
     if (kind === "department") {
       setForm({ kind, record: record && "name" in record ? record : null });
     } else {
@@ -453,6 +563,11 @@ export function HROrganizationScreens({
     }
     setFormError("");
     setNotice("");
+  }
+
+  function openConfirmation(record: StatusConfirmation) {
+    rememberDialogTrigger();
+    setConfirmation(record);
   }
 
   function closeForm() {
@@ -622,7 +737,7 @@ export function HROrganizationScreens({
                 <div className="flex min-w-0 items-center gap-4">
                   <span aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-100 text-[18px] font-bold text-[#1d4ed8] ring-1 ring-blue-100">{employeeInitials(selectedEmployee.name)}</span>
                   <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Employee profile</p>
+                    <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Employment record</p>
                     <h2 className="mt-1 truncate text-[21px] font-bold tracking-tight text-slate-900 sm:text-[23px]">{selectedEmployee.name}</h2>
                     <p className="mt-1 text-[12px] text-slate-500">{selectedEmployee.code}</p>
                     <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${selectedEmployee.separationDate ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
@@ -634,7 +749,7 @@ export function HROrganizationScreens({
                   <div className="flex flex-wrap gap-2 sm:justify-end">
                     <button type="button" onClick={() => openEmployeeForm(selectedEmployee)} className="h-10 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit profile</button>
                     {selectedEmployee.status === "Active" ? (
-                      <button type="button" onClick={() => setConfirmation({ kind: "employee", record: selectedEmployee })} className="h-10 rounded-[8px] border border-rose-200 bg-white px-3.5 text-[12px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">Deactivate record</button>
+                      <button type="button" onClick={() => openConfirmation({ kind: "employee", record: selectedEmployee })} className="h-10 rounded-[8px] border border-rose-200 bg-white px-3.5 text-[12px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">Deactivate record</button>
                     ) : (
                       <button type="button" onClick={() => restoreEmployee(selectedEmployee)} className="h-10 rounded-[8px] border border-emerald-200 bg-white px-3.5 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">Restore record</button>
                     )}
@@ -652,13 +767,13 @@ export function HROrganizationScreens({
                   </dl>
                 </section>
                 <section aria-labelledby="employee-assignment-title" className="rounded-xl border border-slate-100 bg-slate-50/60 p-4 sm:p-5">
-                  <h3 id="employee-assignment-title" className="text-[14px] font-bold text-slate-900">Current assignment</h3>
+                  <h3 id="employee-assignment-title" className="text-[14px] font-bold text-slate-900">{selectedEmployee.separationDate ? "Most recent assignment" : "Current assignment"}</h3>
                   {selectedAssignment ? (
                     <dl className="mt-4 space-y-4">
                       <div><dt className="text-[11px] font-semibold text-slate-500">Job title</dt><dd className="mt-1 text-[13px] font-medium text-slate-800">{selectedJob?.title ?? "No active job title"}</dd></div>
                       <div><dt className="text-[11px] font-semibold text-slate-500">Department</dt><dd className="mt-1 text-[13px] font-medium text-slate-800">{selectedDepartment?.name ?? "No active department"}</dd></div>
                     </dl>
-                  ) : <p className="mt-4 text-[12px] leading-5 text-slate-600">No current job assignment is recorded in this preview.</p>}
+                  ) : <p className="mt-4 text-[12px] leading-5 text-slate-600">{selectedEmployee.separationDate ? "No job assignment is recorded in this preview." : "No current job assignment is recorded in this preview."}</p>}
                 </section>
               </div>
             </section>
@@ -707,11 +822,12 @@ export function HROrganizationScreens({
                   <h2 className="text-[16px] font-bold text-slate-900">Employee directory</h2>
                   <p className="mt-1 text-[12px] text-slate-500">Search by employee number, name, job title, or department.</p>
                 </div>
-                <label className="relative block w-full lg:max-w-[320px]">
-                  <span className="sr-only">Search employees</span>
+                <div className="relative block w-full lg:max-w-[320px]">
+                  <label htmlFor="employee-directory-search" className="sr-only">Search employees</label>
                   <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-                  <input aria-label="Search employees" value={employeeQuery} onChange={(event) => setEmployeeQuery(event.target.value)} placeholder="Search employees..." className={`${inputClass} h-11 pl-10`}/>
-                </label>
+                  <input id="employee-directory-search" value={employeeQuery} onChange={(event) => setEmployeeQuery(event.target.value)} placeholder="Search employees..." className={`${inputClass} pl-10 ${employeeQuery ? "pr-10" : ""}`}/>
+                  {employeeQuery && <button type="button" aria-label="Clear employee search" onClick={() => setEmployeeQuery("")} className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"><svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="m18 6-12 12M6 6l12 12"/></svg></button>}
+                </div>
               </div>
 
               {canManage ? (
@@ -761,7 +877,7 @@ export function HROrganizationScreens({
                           {canManage && <><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${employee.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-700"}`}>{employee.status}</span></td><td className="px-4 py-3 text-[12px] text-slate-500">{employee.stamp}</td></>}
                           <td className="px-5 py-3"><div className="flex items-center justify-end gap-1">
                             <button type="button" aria-label={`View profile for ${employee.name}`} onClick={() => setSelectedEmployeeCode(employee.code)} className="rounded-[7px] px-2.5 py-2 text-[12px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">View profile</button>
-                            {canManage && <><button type="button" aria-label={`Edit ${employee.name}`} onClick={() => openEmployeeForm(employee)} className="rounded-[7px] px-2.5 py-2 text-[12px] font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{employee.status === "Active" ? <button type="button" aria-label={`Deactivate ${employee.name}`} onClick={() => setConfirmation({ kind: "employee", record: employee })} className="rounded-[7px] px-2.5 py-2 text-[12px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${employee.name}`} onClick={() => restoreEmployee(employee)} className="rounded-[7px] px-2.5 py-2 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</>}
+                            {canManage && <><button type="button" aria-label={`Edit ${employee.name}`} onClick={() => openEmployeeForm(employee)} className="rounded-[7px] px-2.5 py-2 text-[12px] font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{employee.status === "Active" ? <button type="button" aria-label={`Deactivate ${employee.name}`} onClick={() => openConfirmation({ kind: "employee", record: employee })} className="rounded-[7px] px-2.5 py-2 text-[12px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${employee.name}`} onClick={() => restoreEmployee(employee)} className="rounded-[7px] px-2.5 py-2 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</>}
                           </div></td>
                         </tr>
                       );
@@ -770,9 +886,11 @@ export function HROrganizationScreens({
                 ) : (
                   <div className="px-5 py-12 text-center">
                     <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 ring-1 ring-blue-100"><DirectoryEmptyIcon kind="employee"/></span>
-                    <p className="mt-3 text-[14px] font-semibold text-slate-800">No employees match your search or filters</p>
-                    <p className="mt-1 text-[12px] text-slate-500">Try another search, or clear the employee filters.</p>
-                    {canManage && <button type="button" onClick={() => { setEmployeeQuery(""); setEmployeeRecordFilter("Active"); setEmploymentFilter("All"); }} className="mt-4 h-10 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-50">Clear search and filters</button>}
+                    <p className="mt-3 text-[14px] font-semibold text-slate-800">{employeeEmptyTitle}</p>
+                    <p className="mt-1 text-[12px] text-slate-500">{employeeEmptyDescription}</p>
+                    {canManage && (employees.length === 0
+                      ? <button type="button" onClick={() => openEmployeeForm()} className="mt-4 h-10 rounded-[8px] bg-[#2563eb] px-3.5 text-[12px] font-bold text-white hover:bg-[#1d4ed8]">Add first employee</button>
+                      : <button type="button" onClick={() => { setEmployeeQuery(""); setEmployeeRecordFilter("All"); setEmploymentFilter("All"); }} className="mt-4 h-10 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-50">Clear search and filters</button>)}
                   </div>
                 )}
               </div>
@@ -817,11 +935,12 @@ export function HROrganizationScreens({
                   <h2 className="text-[16px] font-bold text-slate-900">{isDepartmentView ? "Department directory" : "Job catalog"}</h2>
                   <p className="mt-1 text-[12px] text-slate-500">{isDepartmentView ? "Search by code, name, or description." : "Search by code, job title, department, or description."}</p>
                 </div>
-                <label className="relative block w-full lg:max-w-[320px]">
-                  <span className="sr-only">Search {isDepartmentView ? "departments" : "jobs"}</span>
+                <div className="relative block w-full lg:max-w-[320px]">
+                  <label htmlFor="hr-directory-search" className="sr-only">Search {isDepartmentView ? "departments" : "jobs"}</label>
                   <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-                  <input aria-label={`Search ${isDepartmentView ? "departments" : "jobs"}`} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${isDepartmentView ? "departments" : "jobs"}...`} className={`${inputClass} h-11 pl-10`}/>
-                </label>
+                  <input id="hr-directory-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${isDepartmentView ? "departments" : "jobs"}...`} className={`${inputClass} pl-10 ${query ? "pr-10" : ""}`}/>
+                  {query && <button type="button" aria-label={`Clear ${isDepartmentView ? "department" : "job"} search`} onClick={() => setQuery("")} className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"><svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="m18 6-12 12M6 6l12 12"/></svg></button>}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
@@ -849,7 +968,7 @@ export function HROrganizationScreens({
                           <td className="px-4 py-3 text-slate-700">{employeeAssignments.filter((assignment) => assignment.departmentCode === department.code).length}</td>
                           <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${department.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{department.status}</span></td>
                           <td className="px-4 py-3 text-[12px] text-slate-500">{department.stamp}</td>
-                          {canManage && <td className="px-5 py-3"><div className="flex items-center justify-end gap-1"><button type="button" aria-label={`Edit ${department.name}`} onClick={() => openForm("department", department)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{department.status === "Active" ? <button type="button" aria-label={`Deactivate ${department.name}`} onClick={() => setConfirmation({ kind: "department", record: department })} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${department.name}`} onClick={() => restoreDepartment(department)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</div></td>}
+                          {canManage && <td className="px-5 py-3"><div className="flex items-center justify-end gap-1"><button type="button" aria-label={`Edit ${department.name}`} onClick={() => openForm("department", department)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{department.status === "Active" ? <button type="button" aria-label={`Deactivate ${department.name}`} onClick={() => openConfirmation({ kind: "department", record: department })} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${department.name}`} onClick={() => restoreDepartment(department)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</div></td>}
                         </tr>
                       ))}</tbody>
                     </table>
@@ -865,7 +984,7 @@ export function HROrganizationScreens({
                             <td className="px-4 py-3 text-slate-700">{employeeAssignments.filter((assignment) => assignment.jobCode === job.code).length}</td>
                             <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${job.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{job.status}</span></td>
                             <td className="px-4 py-3 text-[12px] text-slate-500">{job.stamp}</td>
-                            {canManage && <td className="px-5 py-3"><div className="flex items-center justify-end gap-1"><button type="button" aria-label={`Edit ${job.title}`} onClick={() => openForm("job", job)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{job.status === "Active" ? <button type="button" aria-label={`Deactivate ${job.title}`} onClick={() => setConfirmation({ kind: "job", record: job })} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${job.title}`} onClick={() => restoreJob(job)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</div></td>}
+                            {canManage && <td className="px-5 py-3"><div className="flex items-center justify-end gap-1"><button type="button" aria-label={`Edit ${job.title}`} onClick={() => openForm("job", job)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{job.status === "Active" ? <button type="button" aria-label={`Deactivate ${job.title}`} onClick={() => openConfirmation({ kind: "job", record: job })} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${job.title}`} onClick={() => restoreJob(job)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</div></td>}
                           </tr>
                         );
                       })}</tbody>
@@ -889,8 +1008,8 @@ export function HROrganizationScreens({
       </div>
 
       {employeeForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) closeEmployeeForm(); }} onKeyDown={(event) => { if (event.key === "Escape") closeEmployeeForm(); }}>
-          <form role="dialog" aria-modal="true" aria-labelledby="employee-form-title" onSubmit={saveEmployee} className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+        <ModalDialog role="dialog" labelledBy="employee-form-title" onDismiss={closeEmployeeForm} returnFocusElement={dialogTriggerElement} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]">
+          <form onSubmit={saveEmployee} className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
             <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Human resources</p>
@@ -927,12 +1046,12 @@ export function HROrganizationScreens({
               <button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[11px] font-bold text-white hover:bg-[#1d4ed8]">{employeeForm.record ? "Save changes" : "Create employee"}</button>
             </footer>
           </form>
-        </div>
+        </ModalDialog>
       )}
 
       {form && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) closeForm(); }} onKeyDown={(event) => { if (event.key === "Escape") closeForm(); }}>
-          <form role="dialog" aria-modal="true" aria-labelledby="hr-form-title" onSubmit={saveRecord} className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+        <ModalDialog role="dialog" labelledBy="hr-form-title" onDismiss={closeForm} returnFocusElement={dialogTriggerElement} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]">
+          <form onSubmit={saveRecord} className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
             <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-[.14em] text-[#0f766e]">{form.kind === "department" ? "Organization structure" : "Role catalog"}</p>
@@ -979,12 +1098,12 @@ export function HROrganizationScreens({
               <button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[11px] font-bold text-white hover:bg-[#1d4ed8]">{form.record ? "Save changes" : `Create ${form.kind}`}</button>
             </footer>
           </form>
-        </div>
+        </ModalDialog>
       )}
 
       {confirmation && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmation(null); }} onKeyDown={(event) => { if (event.key === "Escape") setConfirmation(null); }}>
-          <section role="alertdialog" aria-modal="true" aria-labelledby="hr-confirm-title" aria-describedby="hr-confirm-description" className="w-full max-w-[420px] rounded-[15px] border border-white/70 bg-white p-5 shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+        <ModalDialog role="alertdialog" labelledBy="hr-confirm-title" describedBy="hr-confirm-description" onDismiss={() => setConfirmation(null)} returnFocusElement={dialogTriggerElement} className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]">
+          <section className="w-full max-w-[420px] rounded-[15px] border border-white/70 bg-white p-5 shadow-[0_28px_90px_rgba(15,23,42,.3)]">
             <p className="text-[9px] font-bold uppercase tracking-[.14em] text-rose-700">Confirm status change</p>
             <h2 id="hr-confirm-title" className="mt-2 text-[18px] font-bold text-slate-900">Deactivate {confirmation.kind === "employee" ? "employee record" : confirmation.kind}?</h2>
             <p id="hr-confirm-description" className="mt-2 text-[13px] leading-5 text-slate-600"><strong>{confirmation.kind === "job" ? confirmation.record.title : confirmation.record.name}</strong> will be marked inactive and retained in this preview. This changes only record status; employment dates and existing references remain unchanged.</p>
@@ -993,7 +1112,7 @@ export function HROrganizationScreens({
               <button type="button" onClick={confirmDeactivation} className="h-9 rounded-[8px] bg-rose-600 px-3.5 text-[11px] font-bold text-white hover:bg-rose-700">Deactivate</button>
             </div>
           </section>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

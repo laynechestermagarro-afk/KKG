@@ -43,6 +43,29 @@ Reviewed the customer directory and profile, product catalog, and price-history 
 - Verified User preview can inspect the price timeline without seeing a price-management action.
 - Customer and product confirmation, validation, and empty-state behavior remain documented in their screen handoff.
 
+## Sprint 3 review
+
+### Review scope
+
+Reviewed the Human Resources employee directory/profile, department and job directories, and job-history timeline at desktop and phone widths. Exercised the Superadmin and User previews, search/empty-result behavior, profile navigation, and keyboard navigation through employee and confirmation dialogs.
+
+### Fixes applied
+
+| Priority | Finding | Resolution |
+| --- | --- | --- |
+| High | Keyboard focus could leave an open HR dialog; Escape then failed to close it, and dismissing the dialog lost the user's place. | HR forms and confirmation dialogs now trap keyboard focus, handle Escape at document level, and restore focus to the opener or HR panel if the opener was removed. |
+| Medium | Search could only be cleared by selecting and deleting its text, including when results were already visible. | Employee, department, and job search fields now expose an accessible inline clear action when populated. |
+| Medium | Clearing an employee no-match state returned the record filter to Active, which could keep all inactive employees hidden. The empty state also offered no create action if the directory had no records. | Clear resets search and both employee filters to All. A genuinely empty manager directory offers Add first employee, and User preview distinguishes no current employees from a search with no matches. |
+| Low | A separated employee profile could label an assignment as current. | The profile now labels it as the most recent assignment; the employee-profile eyebrow no longer repeats the page heading. |
+
+### Verified behavior
+
+- At 1280×900, employee, job, and department directories remain navigable; job-history permission gating still hides compensation from User preview without the right.
+- At 390×844, directory tables scroll inside their own container without page-level horizontal overflow.
+- Keyboard navigation remains inside each HR dialog after repeated Tab presses; Escape closes it and focus returns to its trigger. Confirmation dialogs use the same behavior.
+- Clearing employee, department, and job searches restores the unfiltered directory; clearing the employee no-match state reveals records across all statuses.
+- Employee profile headings distinguish a current assignment from a separated employee's most recent assignment.
+
 ## Remaining prioritized fix list
 
 1. **High — connect real account lifecycle.** Persist registration, approval, blocked status, and permissions through trusted server operations and Supabase RLS. The current user list and rights editor still use demo fixtures and page state.
