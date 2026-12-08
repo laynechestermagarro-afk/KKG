@@ -1,0 +1,24 @@
+import "server-only";
+import { NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+
+export type AppUser = { id: string; email: string; full_name: string; role: "superadmin" | "admin" | "user"; blocked: boolean; status: "Pending" | "Active" | "Inactive"; must_set_password: boolean };
+
+export async function requireAppUser(roles?: AppUser["role"][]) {
+  const auth = await createClient();
+  const { data: { user } } = await auth.auth.getUser();
+  if (!user) return { response: NextResponse.json({ error: "Sign in required." }, { status: 401 }) } as const;
+  const admin = createAdminClient();
+  const { data: profile, error } = await admin.from("app_user").select("id,email,full_name,role,blocked,status,must_set_password").eq("id", user.id).maybeSingle();
+  if (error || !profile || profile.blocked || profile.status !== "Active" || profile.must_set_password) {
+    return { response: NextResponse.json({ error: "An active account with completed password setup is required." }, { status: 403 }) } as const;
+  }
+  if (roles && !roles.includes(profile.role)) return { response: NextResponse.json({ error: "You do not have permission to perform this action." }, { status: 403 }) } as const;
+  return { user: profile as AppUser, admin } as const;
+}
+
+export async function writeAudit(admin: ReturnType<typeof createAdminClient>, actorId: string, action: string, entity: string, entityId: string, details: Record<string, unknown> = {}) {
+  const { error } = await admin.from("audit_log").insert({ user_id: actorId, action, entity, entity_id: entityId, details });
+  if (error) throw new Error("Could not record the account change in the audit log.");
+}

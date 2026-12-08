@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f4f6fa;
+  --foreground: #172033;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #f4f6fa;
+    --foreground: #172033;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  letter-spacing: -0.006em;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Sprint 4 operational screens share a legible minimum type and control size. */
+[data-sprint4-screen] [class*="text-[8px]"],
+[data-sprint4-screen] [class*="text-[9px]"],
+[data-sprint4-screen] [class*="text-[10px]"],
+[data-sprint4-screen] [class*="text-[11px]"] {
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+}
+
+[data-sprint4-screen] :is(input, select) {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+[data-sprint4-screen] h1 {
+  font-size: 28px !important;
+}
+
+[data-sprint4-screen] h2 {
+  font-size: 16px !important;
+}
+
+[data-sprint4-screen] button {
+  font-size: 12px;
+}
+
+[data-sprint4-screen] button:not([aria-label*="Remove"]):not([aria-label*="Clear"]):not([aria-label*="Dismiss"]) {
+  min-height: 40px;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+::selection {
+  background: #dbeafe;
+  color: #2f3159;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.025em;
+}
+
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+thead th {
+  font-weight: 700;
+}
+
+@page {
+  size: landscape;
+  margin: 14mm;
+}
+
+@media print {
+  body {
+    background: #fff !important;
+    color: #111827 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .report-print-area,
+  .report-print-area * {
+    visibility: visible !important;
+  }
+
+  .report-print-area {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .report-print-area table {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .report-print-area tr,
+  .report-print-area td,
+  .report-print-area th {
+    break-inside: avoid;
+  }
+}

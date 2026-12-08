@@ -95,11 +95,15 @@ SQL changes are actually present and complete.
   `employee_job_as_of` function.
 - `20261208090200_seed_hr_demo.sql`: demo departments, jobs, employees, and
   job history (same rows as the browser prototype).
+- `20261208120000_sprint1_auth_management.sql`: account profile fields and
+  pending lifecycle, Auth profile trigger, last-Superadmin protection, role and
+  permission policies, and atomic rights-change audit logging.
 
-All relevant tables enable Row Level Security. Review and add intentional
-policies before exposing table access to app clients. Do not expose a
-service-role key in client code. Use Supabase Auth's built-in password reset
-flow unless the team has implemented and reviewed a secure custom flow.
+Relevant tables enable Row Level Security. Sprint 1 adds read policies for
+roles, modules, rights, and account/permission records; profile and permission
+mutations go through server routes using the server-only service-role key. Do
+not expose a service-role key in client code. Password reset uses Supabase
+Auth's email recovery flow.
 
 ## Verify tables
 
