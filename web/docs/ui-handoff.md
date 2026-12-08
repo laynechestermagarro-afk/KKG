@@ -13,7 +13,7 @@ This handoff covers the current high-fidelity UI for:
 - User management: select **User Management** in the application navigation
 - Rights editor: select **Manage rights** for an eligible account
 
-The authentication screens share `src/components/auth-layout.tsx`. The dashboard, customer directory/profile, user list, and rights editor are rendered from `src/app/page.tsx`.
+The authentication screens share `src/components/auth-layout.tsx`. The dashboard, customer directory/profile, product catalog/price history, user list, and rights editor are rendered from `src/app/page.tsx`.
 
 ## Visual system
 
@@ -68,15 +68,16 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 - Search matches customer number, name, address, and payment terms; status filters switch between Active, Inactive, and All.
 - Customer profiles show the existing record fields: customer number, name, address, payment terms, status, and last activity.
 - Add/Edit uses an automatically assigned customer number, required name, optional business address, and payment terms. Editing preserves the current active/inactive status.
-- Deactivate moves a record to Inactive; Restore returns it to Active. These are demo-state changes and are lost on refresh.
-- Customer confirmation, empty, and error states remain part of the later Sprint 2 UIX task.
+- Deactivate prompts for confirmation and moves a record to Inactive; Restore returns it to Active. These are demo-state changes and are lost on refresh.
+- Empty results distinguish an empty directory from a search/filter with no matches and offer an appropriate recovery action. Whitespace-only required names show an inline validation error. These are client-side validation states; persistence/network errors need to be wired when real writes are added.
 
 ### Products and price history
 
 - The catalog summarizes total, active, and active products without a current price. Search matches product code, description, and unit; status filters switch between Active, Inactive, and All.
 - Product profiles use the existing fields: product code, description, unit, status, and price records. Product codes are assigned automatically; editing preserves an inactive product's status.
 - The **Price history** action opens a product-specific timeline. Each record has a USD amount and effective date; the latest date on or before today is the current price, and future-dated prices are marked Scheduled.
-- Add/Edit price rejects non-positive amounts and duplicate effective dates for the same product. Delete removes a record in the local preview; confirmation is part of the later Sprint 2 UIX states.
+- Add/Edit price rejects non-positive amounts and duplicate effective dates for the same product. Delete requires confirmation and explains that removing the current price can make a previous price current.
+- Empty catalog/history states offer role-appropriate next steps. Whitespace-only required product fields show an inline validation error. Price validation also explains invalid amounts and duplicate effective dates; persistence/network errors need to be wired when real writes are added.
 - User preview can inspect active catalog entries and price history but cannot add or change records. Product and price changes live in React page state and reset on refresh.
 
 ### User management
@@ -103,7 +104,7 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 - Keep account tables horizontally scrollable instead of squeezing action controls.
 - Keep dialog footers visible while long permission lists scroll.
 - Keep authentication inputs at least 16px on phone widths to prevent browser auto-zoom and improve legibility.
-- Use semantic headings, associated form labels, accessible names for icon-only controls, `aria-pressed` for status filters, and `role="dialog"` / `aria-modal="true"` for modal flows.
+- Use semantic headings, associated form labels, accessible names for icon-only controls, `aria-pressed` for status filters, and `role="dialog"` or `role="alertdialog"` with `aria-modal="true"` for modal flows.
 - Keyboard users must be able to reach every input, filter, action, dialog control, and module selector. Focus indicators must remain visible.
 
 ## Prototype boundary and integration handoff
@@ -131,8 +132,11 @@ Before production use:
 - Verify the four auth routes render at desktop and mobile widths; show/hide password controls work.
 - Verify dashboard actions open the correct module and the main navigation returns to Dashboard.
 - Search/filter customers; open a profile; add and edit a customer; verify editing an inactive customer preserves its status and that Deactivate/Restore updates the directory.
+- Search customers with no matches and confirm the empty state offers a clear-filter action. Submit a whitespace-only name and verify the inline error.
 - Search/filter products; add and edit a product; verify Deactivate/Restore and read-only User preview behavior.
+- Search products with no matches and confirm the empty state offers a clear-filter action. Submit whitespace-only product data and verify the inline error.
 - Open product price history; add, edit, and delete an effective-dated price; verify current price uses the latest effective date on or before today and future dates remain Scheduled.
+- Confirm deleting a customer/product asks before deactivation, deleting a price asks before removal, and Cancel leaves each record unchanged.
 - Search and each user status filter update the directory and counts.
 - Approve, block, and unblock update the demo row state.
 - In the rights editor, toggle one right, switch modules, and confirm the draft remains; save and reopen to confirm it persists for the page session.
