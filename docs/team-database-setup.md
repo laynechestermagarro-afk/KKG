@@ -29,6 +29,8 @@ npx.cmd supabase link --project-ref YOUR_PROJECT_REF
 npx.cmd supabase migration list
 ```
 
+On macOS or Linux, use `npx` instead of `npx.cmd`.
+
 `supabase link` may request the database password. Enter it in the prompt only.
 Do not pass it on the command line, commit it, or send it in chat.
 
@@ -59,6 +61,31 @@ Do not pass it on the command line, commit it, or send it in chat.
 The script does not use Docker. Its default behavior is preview-only. With
 `-Apply`, it runs `supabase db push`, which applies all pending local migrations
 to the linked hosted project—not only a selected migration.
+
+On macOS, Linux, or Windows with POSIX shell available, use the root runner:
+
+```sh
+./scripts/run-supabase-migrations.sh --project-ref YOUR_PROJECT_REF
+./scripts/run-supabase-migrations.sh --project-ref YOUR_PROJECT_REF --apply
+```
+
+It also defaults to preview and applies the same root migration track. Neither
+runner starts Docker or a local database.
+
+## First team accounts
+
+The role, module, and rights migrations seed three roles, five modules, and
+the exact 36 rights in Student Guide §3.8. They do not contain member emails or
+passwords. Invite each team member using Supabase Auth, then customize and run
+[`supabase/templates/bootstrap-team-superadmins.sql`](../supabase/templates/bootstrap-team-superadmins.sql)
+once to promote the invited team profiles. Each profile is required to set a
+password through the one-time `/set-password?first=1` link. Do not put passwords
+or service-role keys in migration files.
+
+The requested `HopeDB_audit.sql` source was not present in this checkout or the
+referenced Downloads folder when inspected. The current schema and demo seeds
+are organized in the root migration files below; exact sample-row parity with
+that SQL source cannot be confirmed until the file is supplied.
 
 ### Existing dashboard changes and migration history
 
@@ -98,6 +125,15 @@ SQL changes are actually present and complete.
 - `20261208120000_sprint1_auth_management.sql`: account profile fields and
   pending lifecycle, Auth profile trigger, last-Superadmin protection, role and
   permission policies, and atomic rights-change audit logging.
+- `20261208130000_sprint2_catalog_service_access.sql`: server-only service
+  access for the permission-checked customer, product, and price APIs.
+- `20261208140000_sprint4_sales_reports_audit.sql`: HR report data, sales,
+  line items, payments, and atomic sale/payment RPCs.
+- `20261208150000_sprint3_hr_views_links.sql`: current employee assignment
+  view, `app_user.employee_code`, restrictive HR foreign keys, and FK indexes.
+- `20261208160000_sprint4_reporting_audit_balance.sql`: calculated sale totals,
+  line amount and balance queries, product/employee report views, filtered audit
+  search, and explicit delete restrictions for sale details and payments.
 
 Relevant tables enable Row Level Security. Sprint 1 adds read policies for
 roles, modules, rights, and account/permission records; profile and permission
@@ -117,11 +153,94 @@ WHERE table_schema = 'public'
 ORDER BY table_name;
 ```
 
-Expected project tables from the migrations include `app_user`, `audit_log`,
-`customer`, `department`, `employee`, `job`, `job_history`, `module`,
-`password_reset_token`, `price_hist`, `product`, `rights_catalogue`, `role`,
-and `user_permission`. A migration version marked applied does not by itself prove
-that SQL was executed; verify the schema if migrations were manually repaired.
+Expected project tables include `app_user`, `audit_log`, `customer`,
+`department`, `employee`, `employee_job_history`, `job`, `module`, `password_reset_token`,
+`payment`, `price_hist`, `product`, `rights_catalogue`, `role`, `sale`,
+`sale_detail`, and `user_permission`. A migration version marked applied does
+not by itself prove that SQL was executed; verify the schema if migrations were
+manually repaired.
+
+## Human Resources relationships and current assignments
+
+`employee_current_job` returns one current, non-deleted assignment for each
+currently employed employee. It chooses the latest non-deleted history row
+whose effective date is not in the future and returns its job, department, and
+salary. Active employees without a history row still appear with empty
+assignment fields. Separated employees are not included.
+
+`employee_job_history` permits at most one row per employee and effective
+date. `app_user.employee_code` is optional and unique when present; it links a
+login account to one employee. The account and HR history references use
+`ON DELETE RESTRICT`, so HR history and account links must be unlinked or
+retained rather than hard-deleting parent employee, job, or department rows.
+
+The current HR demo seed contains four departments, five jobs, four employees,
+and six job-history entries. Run `supabase/tests/hr_database.test.sql` against
+a migrated test database to verify current assignments, duplicate-date
+rejection, demo rows, indexes, and all HR delete restrictions.
+
+## Sales, payment, reports, and audit queries
+
+`sale_detail.line_total` is generated from quantity and unit price.
+`sale_totals` and `sale_balance` aggregate detail and payment rows separately,
+so multiple line items and payments cannot multiply each other's totals. The
+top sales and top customer reports use these calculated line totals. The
+database rejects payments above the computed outstanding balance. Product
+master, active/all employee, and employee history reports use dedicated views.
+
+`search_audit_log` filters by timestamp range, user, action, entity, or search
+text before returning a bounded page of results. It is callable by the server
+role only; the audit API also requires a Superadmin session. Hard deletes of
+sales with line items or payments are blocked by `ON DELETE RESTRICT`; normal
+application deletion continues to use the sale soft-delete operation.
+
+On a machine with Docker and the Supabase CLI installed, rebuild a disposable
+local database from every migration and execute the SQL suites with:
+
+```sh
+npx supabase db reset
+npx supabase test db
+```
+
+The targeted assertions are in `supabase/tests/sprint4_reporting.test.sql`.
+Do not run a reset against the shared hosted database.
+
+## Database backup and restore
+
+Install the PostgreSQL 17 command-line client tools (`pg_dump` and
+`pg_restore`); this workflow connects to the hosted database directly and does
+not start Docker. Supply `HOPE_DB_HOST`, and optionally `HOPE_DB_PORT`,
+`HOPE_DB_NAME`, `HOPE_DB_USER`, and `HOPE_DB_SSLMODE` (defaults are 5432,
+`postgres`, `postgres`, and `require`). The script prompts for the database
+password unless a secure `PGPASSFILE` is set.
+
+```sh
+./scripts/backup-restore-supabase.sh backup
+./scripts/backup-restore-supabase.sh restore backups/hope-TIMESTAMP.dump
+```
+
+Backups use PostgreSQL custom format and are created with private file
+permissions under the ignored `backups/` directory. Keep them in an approved
+secure location; the archive is not encrypted by this script. The archive
+covers PostgreSQL database contents, not files stored in Supabase Storage.
+Restore to an empty compatible database. To replace conflicting objects in a target, use
+`restore ARCHIVE --clean`; the script requires typing the target database name
+before it drops objects. `scripts/test-backup-restore.sh` exercises the backup
+and non-destructive restore command flow with mocked client tools; it does not
+replace a restore rehearsal against a separate test database.
+
+For a Windows PowerShell backup of the `public` schema, set the Supabase session
+pooler connection string for the current terminal and use:
+
+```powershell
+$env:SUPABASE_DB_URL = '<session pooler connection string>'
+.\scripts\supabase-backup.ps1 -Action Backup
+.\scripts\supabase-backup.ps1 -Action Restore -BackupDir backups\<date-time>
+```
+
+Restore only into an empty project. The restore is transaction-scoped and refuses
+to run if the target already contains KKG tables. Supabase Auth users, Storage
+files, and project settings are not included.
 
 ## Customer and product data
 
@@ -144,10 +263,10 @@ that drops and re-creates the matching `CHECK` constraint.
 ### Child-record delete checks
 
 `price_hist` references `product` with `ON DELETE RESTRICT`, so a product that
-has price history cannot be hard-deleted. When the sales tables are added,
-their foreign keys to `customer` and `product` must also use
-`ON DELETE RESTRICT`; `supabase/tests/customer_product.test.sql` fails if any
-foreign key to these tables uses `CASCADE`, `SET NULL`, or `SET DEFAULT`.
+has price history cannot be hard-deleted. Sales foreign keys to `customer` and
+`product` also use `ON DELETE RESTRICT`; `supabase/tests/customer_product.test.sql`
+fails if any foreign key to these tables uses `CASCADE`, `SET NULL`, or
+`SET DEFAULT`.
 
 ### Active views
 
@@ -202,73 +321,8 @@ With only demo data, Postgres correctly prefers a sequential scan. Expect
 
 ### Access
 
-These tables have RLS enabled and no policies yet, so the app's `anon` and
-`authenticated` roles cannot read or write them until policies are added.
-
-## Human resources data
-
-`department`, `job`, `employee`, and `job_history` follow the same rules as
-customers and products: soft-delete with `is_deleted`, codes unique regardless
-of case, and foreign keys that block hard-deleting a job, department, or
-employee that still has job history.
-
-### Job history validation
-
-- An employee can have only one job history row per effective date
-  (primary key `emp_no, eff_date`), even for a different job or department.
-  Inserting a second row on the same date fails with error `23505`. To change
-  that entry, edit the existing row, or restore it if it was soft-deleted.
-- `salary` must be greater than 0.
-- `employee.sep_date` cannot be before `hire_date`, `birth_date` must be
-  before `hire_date`, and `gender` is `M`, `F`, or `O`.
-
-The browser prototype only rejects a duplicate when the job is also the same,
-so the database is stricter than the prototype here.
-
-### Employee current job and department
-
-`employee_current_job` lists every employee that is not soft-deleted with
-today's job and department, taken from their latest non-deleted job history
-row. `is_employed` is false once `sep_date` has passed. Job columns are NULL
-for an employee with no job history yet.
-
-```sql
--- Everyone currently in a department
-SELECT emp_no, last_name, first_name, job_desc, salary
-FROM public.employee_current_job
-WHERE dept_code = 'D-001' AND is_employed;
-
--- Job and department of everyone employed on a past date
-SELECT * FROM public.employee_job_as_of(DATE '2022-12-31');
-```
-
-`employee_job_as_of` includes employee records that are soft-deleted today, so
-historical reports stay complete. Tests are in `supabase/tests/hr.test.sql`.
-
-## Backup and restore
-
-`scripts/supabase-backup.ps1` backs up the `public` schema (tables, views,
-functions, triggers, indexes, RLS policies and all rows) with `pg_dump`, and
-restores a backup into an empty Supabase project with `psql`.
-
-1. Install the PostgreSQL 17 client tools once: `winget install PostgreSQL.PostgreSQL.17`.
-2. In the Supabase dashboard, click **Connect** and copy the **Session pooler**
-   connection string. Put your database password in it.
-3. Set it for the current PowerShell window only (never save it in a file):
-
-```powershell
-$env:SUPABASE_DB_URL = '<session pooler connection string>'
-.\scripts\supabase-backup.ps1 -Action Backup
-```
-
-Backups are written to `backups\<date-time>\` (git-ignored, because they hold
-customer and employee data). To restore, point `SUPABASE_DB_URL` at an
-**empty** project and run:
-
-```powershell
-.\scripts\supabase-backup.ps1 -Action Restore -BackupDir backups\20261208-153000
-```
-
-The restore refuses to run if the target already has the KKG tables, and runs
-in one transaction. Supabase Auth users, Storage files and project settings are
-not included; re-create sign-ins in the new project.
+These tables have RLS enabled and no direct policies for `anon` or
+`authenticated`. The app's server routes authenticate the session and check
+the caller's action right before using the private `service_role` client.
+Browser clients cannot bypass those route checks by querying the tables
+directly.

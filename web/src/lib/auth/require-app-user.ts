@@ -18,6 +18,21 @@ export async function requireAppUser(roles?: AppUser["role"][]) {
   return { user: profile as AppUser, admin } as const;
 }
 
+export async function hasAnyRight(auth: { user: AppUser; admin: ReturnType<typeof createAdminClient> }, rightCodes: string[]) {
+  if (auth.user.role === "admin" || auth.user.role === "superadmin") return true;
+  const { data, error } = await auth.admin
+    .from("user_permission")
+    .select("rights_catalogue!inner(code)")
+    .eq("app_user_id", auth.user.id)
+    .is("deleted_at", null);
+  if (error) return false;
+  return (data ?? []).some((row) => {
+    const relation = row.rights_catalogue as unknown as { code: string } | { code: string }[] | null;
+    return (Array.isArray(relation) ? relation.map((item) => item.code) : relation ? [relation.code] : [])
+      .some((code) => rightCodes.includes(code));
+  });
+}
+
 export async function writeAudit(admin: ReturnType<typeof createAdminClient>, actorId: string, action: string, entity: string, entityId: string, details: Record<string, unknown> = {}) {
   const { error } = await admin.from("audit_log").insert({ user_id: actorId, action, entity, entity_id: entityId, details });
   if (error) throw new Error("Could not record the account change in the audit log.");

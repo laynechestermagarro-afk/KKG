@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
+import { validateCustomer } from "@/lib/catalog-validation";
+
+const CUSTOMER_RIGHTS = ["add_customer", "edit_customer", "delete_customer"];
+const SALES_READ_RIGHTS = ["add_sale", "edit_sale", "view_sale_detail", "add_sale_detail", "edit_sale_detail", "delete_sale_detail"];
+const stamp = (verb: string, name: string) => `${verb} ${name} ${new Date().toISOString()}`;
+
+export async function GET(request: Request) {
+  const auth = await requireAppUser();
+  if ("response" in auth) return auth.response;
+  const hasCustomerRights = await hasAnyRight(auth, CUSTOMER_RIGHTS);
+  const hasSalesRights = await hasAnyRight(auth, SALES_READ_RIGHTS);
+  if (!hasCustomerRights && !hasSalesRights) return NextResponse.json({ error: "You do not have customer access." }, { status: 403 });
+  const canSeeDeleted = auth.user.role !== "user" || await hasAnyRight(auth, ["edit_customer"]);
+  const url = new URL(request.url);
+  const query = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
+  const status = url.searchParams.get("status") ?? "Active";
+  const includeDeleted = status !== "Active";
+  const { data, error } = await auth.admin.rpc("search_customers", { p_query: query, p_include_deleted: includeDeleted });
+  if (error) return NextResponse.json({ error: "Could not load customers." }, { status: 500 });
+  const customers = ((data ?? []) as { is_deleted: boolean }[]).filter((row) => {
+    if (status === "All") return canSeeDeleted || !row.is_deleted;
+    if (status === "Inactive") return canSeeDeleted && row.is_deleted;
+    return !row.is_deleted;
+  });
+  return NextResponse.json({ customers });
+}
+
+export async function POST(request: Request) {
+  const auth = await requireAppUser();
+  if ("response" in auth) return auth.response;
+  if (!await hasAnyRight(auth, ["add_customer"])) return NextResponse.json({ error: "You do not have permission to add customers." }, { status: 403 });
+  const body = await request.json().catch(() => null);
+  const payload = body && typeof body === "object" ? body : {};
+  let code = typeof payload.cust_no === "string" ? payload.cust_no.trim() : "";
+  if (!code) {
+    const { data } = await auth.admin.from("customer").select("cust_no");
+    const next = (data ?? []).reduce((max, row) => Math.max(max, Number(row.cust_no.match(/^C-(\d+)$/i)?.[1] ?? 0)), 0) + 1;
+    code = `C-${String(next).padStart(3, "0")}`;
+  }
+  const validated = validateCustomer({ ...payload, cust_no: code });
+  if ("error" in validated) return NextResponse.json({ error: validated.error }, { status: 400 });
+  const { data, error } = await auth.admin.from("customer").insert({ ...validated.data, stamp: stamp("CREATED", auth.user.full_name) }).select("cust_no,cust_name,address,pay_terms,is_deleted,stamp,created_at,updated_at").single();
+  if (error) return NextResponse.json({ error: error.code === "23505" ? "That customer number already exists." : "Could not create customer." }, { status: error.code === "23505" ? 409 : 400 });
+  return NextResponse.json({ customer: data }, { status: 201 });
+}
