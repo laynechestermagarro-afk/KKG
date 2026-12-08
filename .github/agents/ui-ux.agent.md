@@ -29,4 +29,3 @@ When designing a screen, always include:
 3. Key interactions & role differences
 4. Suggested shadcn/ui components
 
-Wait for my design request.

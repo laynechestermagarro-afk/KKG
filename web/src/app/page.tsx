@@ -153,7 +153,7 @@ export default function Home() {
     ? navItems
     : role === "Admin"
       ? navItems.filter((item) => item.label !== "System Settings")
-      : navItems.filter((item) => ["Dashboard", "Customers", "Products", "Sales", "Reports"].includes(item.label));
+      : navItems.filter((item) => ["Dashboard", "Customers", "Products", "Human Resources", "Sales", "Reports"].includes(item.label));
 
   const visibleCustomers = useMemo(() => customers.filter((customer) => {
     if (role === "User" && customer.status !== "Active") return false;

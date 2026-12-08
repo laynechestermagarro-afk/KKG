@@ -23,18 +23,28 @@ type Job = {
   stamp: string;
 };
 
+type Employee = {
+  code: string;
+  name: string;
+  hireDate: string;
+  separationDate: string;
+  status: RecordStatus;
+  stamp: string;
+};
+
 type DirectoryForm =
   | { kind: "department"; record: Department | null }
   | { kind: "job"; record: Job | null };
 
 type StatusConfirmation =
+  | { kind: "employee"; record: Employee }
   | { kind: "department"; record: Department }
   | { kind: "job"; record: Job };
 
 const employeeAssignments = [
-  { departmentCode: "D-001", jobCode: "J-001" },
-  { departmentCode: "D-002", jobCode: "J-002" },
-  { departmentCode: "D-003", jobCode: "J-003" },
+  { employeeCode: "E-001", departmentCode: "D-001", jobCode: "J-001" },
+  { employeeCode: "E-002", departmentCode: "D-002", jobCode: "J-002" },
+  { employeeCode: "E-003", departmentCode: "D-003", jobCode: "J-003" },
 ];
 
 const initialDepartments: Department[] = [
@@ -51,10 +61,11 @@ const initialJobs: Job[] = [
   { code: "J-004", title: "Operations Coordinator", departmentCode: "D-004", description: "Coordinate day-to-day operations.", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
 ];
 
-const employeePreview = [
-  { code: "E-001", name: "Juan Reyes", department: "Engineering", job: "Software Engineer", status: "Active" },
-  { code: "E-002", name: "Maria Santos", department: "Sales", job: "Sales Executive", status: "Active" },
-  { code: "E-003", name: "Lea Cruz", department: "Finance", job: "Accountant", status: "Active" },
+const initialEmployees: Employee[] = [
+  { code: "E-001", name: "Juan Reyes", hireDate: "2021-04-19", separationDate: "", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
+  { code: "E-002", name: "Maria Santos", hireDate: "2022-08-01", separationDate: "", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
+  { code: "E-003", name: "Lea Cruz", hireDate: "2023-02-13", separationDate: "", status: "Active", stamp: "EDITED · Admin · Nov 14, 2026" },
+  { code: "E-004", name: "García", hireDate: "2020-06-15", separationDate: "2025-12-31", status: "Inactive", stamp: "DEACTIVATED · Admin · Jan 2, 2026" },
 ];
 
 function nextCode(records: { code: string }[], prefix: string) {
@@ -70,6 +81,19 @@ function makeStamp(action: "CREATED" | "EDITED" | "DEACTIVATED" | "RESTORED", ro
   return `${action} · ${actor} · ${new Date().toLocaleString()}`;
 }
 
+function formatEmployeeDate(value: string) {
+  if (!value) return "Not recorded";
+  return new Date(`${value}T00:00:00`).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function employeeInitials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
+}
+
 export function HROrganizationScreens({
   activeTab,
   onTabChange,
@@ -81,8 +105,15 @@ export function HROrganizationScreens({
 }) {
   const [departments, setDepartments] = useState(initialDepartments);
   const [jobs, setJobs] = useState(initialJobs);
+  const [employees, setEmployees] = useState(initialEmployees);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"Active" | "Inactive" | "All">("Active");
+  const [employeeQuery, setEmployeeQuery] = useState("");
+  const [employeeRecordFilter, setEmployeeRecordFilter] = useState<"Active" | "Inactive" | "All">("Active");
+  const [employmentFilter, setEmploymentFilter] = useState<"Current" | "Separated" | "All">("All");
+  const [selectedEmployeeCode, setSelectedEmployeeCode] = useState<string | null>(null);
+  const [employeeForm, setEmployeeForm] = useState<{ record: Employee | null } | null>(null);
+  const [employeeFormError, setEmployeeFormError] = useState("");
   const [form, setForm] = useState<DirectoryForm | null>(null);
   const [formError, setFormError] = useState("");
   const [confirmation, setConfirmation] = useState<StatusConfirmation | null>(null);
@@ -90,8 +121,10 @@ export function HROrganizationScreens({
   const canManage = role !== "User";
   const isDepartmentView = activeTab === "Departments";
   const isJobView = activeTab === "Jobs";
+  const isEmployeeView = activeTab === "Employees";
   const recordName = isDepartmentView ? "department" : "job";
   const normalizedQuery = query.trim().toLocaleLowerCase();
+  const normalizedEmployeeQuery = employeeQuery.trim().toLocaleLowerCase();
 
   const visibleDepartments = departments.filter((department) => {
     const matchesStatus = canManage ? statusFilter === "All" || department.status === statusFilter : department.status === "Active";
@@ -109,6 +142,37 @@ export function HROrganizationScreens({
   const activeDepartments = departments.filter((department) => department.status === "Active").length;
   const activeJobs = jobs.filter((job) => job.status === "Active").length;
   const assignedPeople = employeeAssignments.length;
+  const foundSelectedEmployee = employees.find((employee) => employee.code === selectedEmployeeCode);
+  const selectedEmployee = foundSelectedEmployee && (canManage || (foundSelectedEmployee.status === "Active" && !foundSelectedEmployee.separationDate))
+    ? foundSelectedEmployee
+    : null;
+  const selectedAssignment = selectedEmployee
+    ? employeeAssignments.find((assignment) => assignment.employeeCode === selectedEmployee.code)
+    : undefined;
+  const selectedDepartment = selectedAssignment
+    ? departments.find((department) => department.code === selectedAssignment.departmentCode)
+    : undefined;
+  const selectedJob = selectedAssignment
+    ? jobs.find((job) => job.code === selectedAssignment.jobCode)
+    : undefined;
+  const activeEmployeeRecords = employees.filter((employee) => employee.status === "Active").length;
+  const inactiveEmployeeRecords = employees.length - activeEmployeeRecords;
+  const currentEmployees = employees.filter((employee) => !employee.separationDate).length;
+  const separatedEmployees = employees.filter((employee) => Boolean(employee.separationDate)).length;
+  const visibleEmployees = employees.filter((employee) => {
+    if (!canManage && (employee.status !== "Active" || employee.separationDate)) return false;
+    if (canManage && employeeRecordFilter !== "All" && employee.status !== employeeRecordFilter) return false;
+    if (canManage && employmentFilter !== "All") {
+      const employmentStatus = employee.separationDate ? "Separated" : "Current";
+      if (employmentStatus !== employmentFilter) return false;
+    }
+    const assignment = employeeAssignments.find((item) => item.employeeCode === employee.code);
+    const departmentName = departments.find((item) => item.code === assignment?.departmentCode)?.name ?? "";
+    const jobTitle = jobs.find((item) => item.code === assignment?.jobCode)?.title ?? "";
+    return `${employee.code} ${employee.name} ${departmentName} ${jobTitle}`
+      .toLocaleLowerCase()
+      .includes(normalizedEmployeeQuery);
+  });
   const departmentCounts = {
     Active: activeDepartments,
     Inactive: departments.length - activeDepartments,
@@ -125,17 +189,23 @@ export function HROrganizationScreens({
   const totalCount = canManage
     ? recordCount
     : isDepartmentView ? activeDepartments : activeJobs;
-  const heading = isDepartmentView ? "Departments" : isJobView ? "Jobs" : "Employees";
+  const heading = isDepartmentView ? "Departments" : isJobView ? "Jobs" : selectedEmployee ? "Employee profile" : "Employees";
   const description = isDepartmentView
     ? "Organize teams and keep department records consistent."
     : isJobView
       ? "Define job titles and their home departments."
-      : "Review the employee roster and its organization.";
+      : selectedEmployee
+        ? "Review essential employee details and current assignment."
+        : "Search employee records while keeping employment and record status distinct.";
 
   function changeTab(tab: HRTab) {
     onTabChange(tab);
     setQuery("");
     setStatusFilter("Active");
+    setEmployeeQuery("");
+    setEmployeeRecordFilter("Active");
+    setEmploymentFilter("All");
+    setSelectedEmployeeCode(null);
     setNotice("");
   }
 
@@ -149,6 +219,68 @@ export function HROrganizationScreens({
     event.currentTarget.parentElement
       ?.querySelector<HTMLButtonElement>(`[data-hr-tab="${nextTab}"]`)
       ?.focus();
+  }
+
+  function openEmployeeForm(record: Employee | null = null) {
+    setEmployeeForm({ record });
+    setEmployeeFormError("");
+    setNotice("");
+  }
+
+  function closeEmployeeForm() {
+    setEmployeeForm(null);
+    setEmployeeFormError("");
+  }
+
+  function saveEmployee(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!employeeForm) return;
+
+    const values = new FormData(event.currentTarget);
+    const name = String(values.get("name") ?? "").trim();
+    const hireDate = String(values.get("hireDate") ?? "");
+    const separationDate = String(values.get("separationDate") ?? "");
+    const isEditing = employeeForm.record !== null;
+
+    if (!name) {
+      setEmployeeFormError("Enter an employee name before saving.");
+      return;
+    }
+    if (!hireDate) {
+      setEmployeeFormError("Choose a hire date before saving.");
+      return;
+    }
+    if (separationDate && separationDate < hireDate) {
+      setEmployeeFormError("The separation date cannot be before the hire date.");
+      return;
+    }
+
+    const record: Employee = {
+      code: employeeForm.record?.code ?? nextCode(employees, "E"),
+      name,
+      hireDate,
+      separationDate,
+      status: employeeForm.record?.status ?? "Active",
+      stamp: makeStamp(isEditing ? "EDITED" : "CREATED", role),
+    };
+    setEmployees((current) => employeeForm.record
+      ? current.map((employee) => employee.code === employeeForm.record?.code ? record : employee)
+      : [record, ...current]);
+    setNotice(`${record.name} was ${isEditing ? "updated" : "added"}.`);
+    setEmployeeForm(null);
+    setEmployeeFormError("");
+    if (!isEditing) {
+      setEmployeeQuery("");
+      setEmployeeRecordFilter("Active");
+      setEmploymentFilter("All");
+    }
+  }
+
+  function restoreEmployee(record: Employee) {
+    setEmployees((current) => current.map((employee) => employee.code === record.code
+      ? { ...employee, status: "Active", stamp: makeStamp("RESTORED", role) }
+      : employee));
+    setNotice(`${record.name} was restored. Employment dates were not changed.`);
   }
 
   function openForm(kind: "department" | "job", record: Department | Job | null = null) {
@@ -237,7 +369,13 @@ export function HROrganizationScreens({
 
   function confirmDeactivation() {
     if (!confirmation) return;
-    if (confirmation.kind === "department") {
+    if (confirmation.kind === "employee") {
+      const record = confirmation.record;
+      setEmployees((current) => current.map((employee) => employee.code === record.code
+        ? { ...employee, status: "Inactive", stamp: makeStamp("DEACTIVATED", role) }
+        : employee));
+      setNotice(`${record.name}'s record was deactivated. Employment dates were not changed.`);
+    } else if (confirmation.kind === "department") {
       const record = confirmation.record;
       setDepartments((current) => current.map((department) => department.code === record.code
         ? { ...department, status: "Inactive", stamp: makeStamp("DEACTIVATED", role) }
@@ -275,6 +413,16 @@ export function HROrganizationScreens({
             <span aria-hidden="true" className="text-base leading-none">+</span>Add job
           </button>
         )}
+        {canManage && isEmployeeView && !selectedEmployee && (
+          <button type="button" onClick={() => openEmployeeForm()} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+            <span aria-hidden="true" className="text-base leading-none">+</span>Add employee
+          </button>
+        )}
+        {isEmployeeView && selectedEmployee && (
+          <button type="button" onClick={() => setSelectedEmployeeCode(null)} className="inline-flex h-10 items-center justify-center rounded-[10px] border border-slate-200 bg-white px-4 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+            Back to employees
+          </button>
+        )}
       </section>
 
       {notice && (
@@ -305,27 +453,163 @@ export function HROrganizationScreens({
       </div>
 
       <div id="hr-panel" role="tabpanel" aria-labelledby={`hr-tab-${activeTab}`} tabIndex={0} className="space-y-5 outline-none">
-        {activeTab === "Employees" ? (
-          <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-            <div className="border-b border-slate-100 px-5 py-4">
-              <h2 className="text-[14px] font-bold text-slate-900">Employee roster</h2>
-              <p className="mt-1 text-[11px] text-slate-500">A preview of employees linked to the department and job directories.</p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left">
-                <thead><tr className="h-10 bg-[#f8fafc] text-[10px] font-bold uppercase tracking-[.08em] text-slate-500"><th className="px-5">Employee</th><th className="px-5">Department</th><th className="px-5">Job title</th><th className="px-5">Status</th></tr></thead>
-                <tbody>{employeePreview.map((employee) => (
-                  <tr key={employee.code} className="h-[64px] border-t border-slate-100 text-[12px]">
-                    <td className="px-5"><span className="block font-semibold text-slate-800">{employee.name}</span><span className="mt-0.5 block text-[11px] text-slate-500">{employee.code}</span></td>
-                    <td className="px-5 text-slate-600">{employee.department}</td>
-                    <td className="px-5 text-slate-600">{employee.job}</td>
-                    <td className="px-5"><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">{employee.status}</span></td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-            <p className="border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500">Employee create, edit, and profile wireframes are planned in the next Sprint 3 design task.</p>
-          </section>
+        {activeTab === "Employees" ? selectedEmployee ? (
+          <>
+            <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+              <header className="flex flex-col gap-4 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <div className="flex min-w-0 items-center gap-4">
+                  <span aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[16px] font-bold text-[#1d4ed8]">{employeeInitials(selectedEmployee.name)}</span>
+                  <div className="min-w-0">
+                    <p className="text-[9px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Employee profile</p>
+                    <h2 className="mt-1 truncate text-[19px] font-bold tracking-tight text-slate-900">{selectedEmployee.name}</h2>
+                    <p className="mt-1 text-[11px] text-slate-500">{selectedEmployee.code}</p>
+                    <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${selectedEmployee.separationDate ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
+                      {selectedEmployee.separationDate ? "Separated" : "Current employee"}
+                    </span>
+                  </div>
+                </div>
+                {canManage && (
+                  <div className="flex flex-wrap gap-2 sm:justify-end">
+                    <button type="button" onClick={() => openEmployeeForm(selectedEmployee)} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit profile</button>
+                    {selectedEmployee.status === "Active" ? (
+                      <button type="button" onClick={() => setConfirmation({ kind: "employee", record: selectedEmployee })} className="h-9 rounded-[8px] border border-rose-200 bg-white px-3.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">Deactivate record</button>
+                    ) : (
+                      <button type="button" onClick={() => restoreEmployee(selectedEmployee)} className="h-9 rounded-[8px] border border-emerald-200 bg-white px-3.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">Restore record</button>
+                    )}
+                  </div>
+                )}
+              </header>
+              <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+                <section aria-labelledby="employee-details-title" className="rounded-[11px] border border-slate-100 bg-slate-50/60 p-4">
+                  <h3 id="employee-details-title" className="text-[12px] font-bold text-slate-900">Employment details</h3>
+                  <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
+                    <div><dt className="text-[10px] font-semibold text-slate-500">Hire date</dt><dd className="mt-1 text-[12px] font-medium text-slate-800">{formatEmployeeDate(selectedEmployee.hireDate)}</dd></div>
+                    <div><dt className="text-[10px] font-semibold text-slate-500">Separation date</dt><dd className="mt-1 text-[12px] font-medium text-slate-800">{selectedEmployee.separationDate ? formatEmployeeDate(selectedEmployee.separationDate) : "—"}</dd></div>
+                    {canManage && <div><dt className="text-[10px] font-semibold text-slate-500">Record status</dt><dd className="mt-1"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${selectedEmployee.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-700"}`}>{selectedEmployee.status}</span></dd></div>}
+                    {canManage && <div><dt className="text-[10px] font-semibold text-slate-500">Last activity</dt><dd className="mt-1 text-[11px] leading-4 text-slate-700">{selectedEmployee.stamp}</dd></div>}
+                  </dl>
+                </section>
+                <section aria-labelledby="employee-assignment-title" className="rounded-[11px] border border-slate-100 bg-slate-50/60 p-4">
+                  <h3 id="employee-assignment-title" className="text-[12px] font-bold text-slate-900">Current assignment</h3>
+                  {selectedAssignment ? (
+                    <dl className="mt-4 space-y-4">
+                      <div><dt className="text-[10px] font-semibold text-slate-500">Job title</dt><dd className="mt-1 text-[12px] font-medium text-slate-800">{selectedJob?.title ?? "No active job title"}</dd></div>
+                      <div><dt className="text-[10px] font-semibold text-slate-500">Department</dt><dd className="mt-1 text-[12px] font-medium text-slate-800">{selectedDepartment?.name ?? "No active department"}</dd></div>
+                    </dl>
+                  ) : <p className="mt-4 text-[12px] leading-5 text-slate-600">No current job assignment is recorded in this preview.</p>}
+                </section>
+              </div>
+              <p className="border-t border-slate-100 px-5 py-3 text-[11px] leading-5 text-slate-500 sm:px-6">Job and salary history is kept out of this profile. The separate history view is permission-controlled and designed in the next Sprint 3 task.</p>
+            </section>
+          </>
+        ) : (
+          <>
+            <section aria-label="Employee summary" className={`grid gap-3 ${canManage ? "sm:grid-cols-3" : "sm:grid-cols-1"}`}>
+              {canManage ? (
+                <>
+                  <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+                    <p className="text-[11px] font-semibold text-slate-500">Employee records</p>
+                    <p className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">{employees.length}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">{activeEmployeeRecords} active · {inactiveEmployeeRecords} inactive records</p>
+                  </article>
+                  <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+                    <p className="text-[11px] font-semibold text-slate-500">Current employees</p>
+                    <p className="mt-2 text-[24px] font-bold tracking-tight text-emerald-700">{currentEmployees}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">Based on an empty separation date</p>
+                  </article>
+                  <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+                    <p className="text-[11px] font-semibold text-slate-500">Separated employees</p>
+                    <p className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">{separatedEmployees}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">Employment dates are separate from record status</p>
+                  </article>
+                </>
+              ) : (
+                <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+                  <p className="text-[11px] font-semibold text-slate-500">Current employees</p>
+                  <p className="mt-2 text-[24px] font-bold tracking-tight text-emerald-700">{visibleEmployees.length}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">Active records without a separation date</p>
+                </article>
+              )}
+            </section>
+
+            <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+              <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <h2 className="text-[14px] font-bold text-slate-900">Employee directory</h2>
+                  <p className="mt-1 text-[11px] text-slate-500">Search by employee number, name, job title, or department.</p>
+                </div>
+                <label className="relative block w-full lg:max-w-[320px]">
+                  <span className="sr-only">Search employees</span>
+                  <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                  <input aria-label="Search employees" value={employeeQuery} onChange={(event) => setEmployeeQuery(event.target.value)} placeholder="Search employees..." className={`${inputClass} h-10 pl-10`}/>
+                </label>
+              </div>
+
+              {canManage ? (
+                <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-3 xl:flex-row xl:items-center xl:justify-between">
+                  <div role="group" aria-label="Filter employee records by record status" className="flex w-fit rounded-[9px] border border-slate-200 p-1">
+                    {(["Active", "Inactive", "All"] as const).map((filter) => {
+                      const count = filter === "All" ? employees.length : filter === "Active" ? activeEmployeeRecords : inactiveEmployeeRecords;
+                      return <button key={filter} type="button" aria-pressed={employeeRecordFilter === filter} onClick={() => setEmployeeRecordFilter(filter)} className={`h-8 rounded-[6px] px-3 text-[11px] font-semibold transition ${employeeRecordFilter === filter ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>{filter}<span className="ml-1.5 opacity-70">{count}</span></button>;
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-semibold text-slate-500">Employment</span>
+                    <div role="group" aria-label="Filter employees by employment status" className="flex w-fit rounded-[9px] border border-slate-200 p-1">
+                      {(["Current", "Separated", "All"] as const).map((filter) => {
+                        const count = filter === "All" ? employees.length : filter === "Current" ? currentEmployees : separatedEmployees;
+                        return <button key={filter} type="button" aria-pressed={employmentFilter === filter} onClick={() => setEmploymentFilter(filter)} className={`h-8 rounded-[6px] px-3 text-[11px] font-semibold transition ${employmentFilter === filter ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>{filter}<span className="ml-1.5 opacity-70">{count}</span></button>;
+                      })}
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-slate-500">Showing <strong className="text-slate-800">{visibleEmployees.length}</strong> of {employees.length} records</p>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
+                  <p className="text-[11px] text-slate-500">Read-only preview · current employees only</p>
+                  <p className="text-[11px] text-slate-500">Showing <strong className="text-slate-800">{visibleEmployees.length}</strong> employees</p>
+                </div>
+              )}
+
+              <div className="overflow-x-auto">
+                {visibleEmployees.length > 0 ? (
+                  <table className={`w-full text-left ${canManage ? "min-w-[1080px]" : "min-w-[720px]"}`}>
+                    <thead><tr className="h-11 bg-[#f8fafc] text-[10px] font-bold uppercase tracking-[.08em] text-slate-500">
+                      <th className="px-5">Employee</th><th className="px-4">Department</th><th className="px-4">Job title</th><th className="px-4">Hire date</th><th className="px-4">Employment</th>
+                      {canManage && <><th className="px-4">Record status</th><th className="px-4">Last activity</th></>}<th className="px-5 text-right">Actions</th>
+                    </tr></thead>
+                    <tbody>{visibleEmployees.map((employee) => {
+                      const assignment = employeeAssignments.find((item) => item.employeeCode === employee.code);
+                      const department = departments.find((item) => item.code === assignment?.departmentCode);
+                      const job = jobs.find((item) => item.code === assignment?.jobCode);
+                      return (
+                        <tr key={employee.code} className={`min-h-[68px] border-t border-slate-100 text-[12px] ${employee.status === "Inactive" ? "bg-slate-50/70" : "hover:bg-slate-50/50"}`}>
+                          <td className="px-5 py-3"><span className="block font-semibold text-slate-800">{employee.name}</span><span className="mt-0.5 block text-[11px] text-slate-500">{employee.code}</span></td>
+                          <td className="px-4 py-3 text-slate-600">{department?.name ?? "—"}</td>
+                          <td className="px-4 py-3 text-slate-600">{job?.title ?? "—"}</td>
+                          <td className="px-4 py-3 text-slate-600">{formatEmployeeDate(employee.hireDate)}</td>
+                          <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${employee.separationDate ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>{employee.separationDate ? `Separated · ${formatEmployeeDate(employee.separationDate)}` : "Current"}</span></td>
+                          {canManage && <><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${employee.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-700"}`}>{employee.status}</span></td><td className="px-4 py-3 text-[11px] text-slate-500">{employee.stamp}</td></>}
+                          <td className="px-5 py-3"><div className="flex items-center justify-end gap-1">
+                            <button type="button" aria-label={`View profile for ${employee.name}`} onClick={() => setSelectedEmployeeCode(employee.code)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">View profile</button>
+                            {canManage && <><button type="button" aria-label={`Edit ${employee.name}`} onClick={() => openEmployeeForm(employee)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{employee.status === "Active" ? <button type="button" aria-label={`Deactivate ${employee.name}`} onClick={() => setConfirmation({ kind: "employee", record: employee })} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${employee.name}`} onClick={() => restoreEmployee(employee)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</>}
+                          </div></td>
+                        </tr>
+                      );
+                    })}</tbody>
+                  </table>
+                ) : (
+                  <div className="px-5 py-12 text-center">
+                    <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500" aria-hidden="true">E</span>
+                    <p className="mt-3 text-[13px] font-semibold text-slate-800">No employees match your search or filters</p>
+                    <p className="mt-1 text-[12px] text-slate-500">Try another search, or clear the employee filters.</p>
+                    {canManage && <button type="button" onClick={() => { setEmployeeQuery(""); setEmployeeRecordFilter("Active"); setEmploymentFilter("All"); }} className="mt-4 h-9 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Clear search and filters</button>}
+                  </div>
+                )}
+              </div>
+              <div className="border-t border-slate-100 px-5 py-3 text-[11px] leading-5 text-slate-500">A separation date describes employment; record status controls soft deletion. Changes are preview-only and reset when you leave Human Resources or refresh.</div>
+            </section>
+          </>
         ) : (
           <>
             <section aria-label={`${heading} summary`} className={`grid gap-3 ${canManage ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
@@ -435,6 +719,48 @@ export function HROrganizationScreens({
         )}
       </div>
 
+      {employeeForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) closeEmployeeForm(); }} onKeyDown={(event) => { if (event.key === "Escape") closeEmployeeForm(); }}>
+          <form role="dialog" aria-modal="true" aria-labelledby="employee-form-title" onSubmit={saveEmployee} className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+            <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
+              <div>
+                <p className="text-[9px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Human resources</p>
+                <h2 id="employee-form-title" className="mt-1 text-[18px] font-bold tracking-tight text-slate-900">{employeeForm.record ? "Edit employee" : "Add employee"}</h2>
+                <p className="mt-1 text-[12px] text-slate-500">Changes are kept in this preview only.</p>
+              </div>
+              <button type="button" aria-label="Close employee form" onClick={closeEmployeeForm} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100">×</button>
+            </header>
+            <div className="grid gap-4 px-5 py-5 sm:px-6">
+              {employeeFormError && <p role="alert" className="rounded-[8px] border border-rose-100 bg-rose-50 px-3 py-2.5 text-[12px] font-medium text-rose-700">{employeeFormError}</p>}
+              <label className="block text-[12px] font-semibold text-slate-700">
+                Employee number
+                <input readOnly value={employeeForm.record?.code ?? nextCode(employees, "E")} className={`${inputClass} bg-slate-50`}/>
+                <span className="mt-1 block text-[11px] font-normal text-slate-500">Assigned automatically and cannot be changed.</span>
+              </label>
+              <label className="block text-[12px] font-semibold text-slate-700">
+                Employee name
+                <input key={employeeForm.record?.code ?? "new-employee"} name="name" required autoFocus defaultValue={employeeForm.record?.name ?? ""} onChange={() => setEmployeeFormError("")} placeholder="Enter full name" className={inputClass}/>
+              </label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-[12px] font-semibold text-slate-700">
+                  Hire date
+                  <input name="hireDate" type="date" required defaultValue={employeeForm.record?.hireDate ?? ""} onChange={() => setEmployeeFormError("")} className={inputClass}/>
+                </label>
+                <label className="block text-[12px] font-semibold text-slate-700">
+                  Separation date <span className="font-normal text-slate-500">(optional)</span>
+                  <input name="separationDate" type="date" defaultValue={employeeForm.record?.separationDate ?? ""} onChange={() => setEmployeeFormError("")} className={inputClass}/>
+                </label>
+              </div>
+              <p className="rounded-[9px] border border-blue-100 bg-blue-50/70 px-3 py-2.5 text-[11px] leading-5 text-blue-900">Employment dates are separate from soft-delete status. A separation date cannot be before the hire date. Current job assignments are managed through job history.</p>
+            </div>
+            <footer className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
+              <button type="button" onClick={closeEmployeeForm} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+              <button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[11px] font-bold text-white hover:bg-[#1d4ed8]">{employeeForm.record ? "Save changes" : "Create employee"}</button>
+            </footer>
+          </form>
+        </div>
+      )}
+
       {form && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) closeForm(); }} onKeyDown={(event) => { if (event.key === "Escape") closeForm(); }}>
           <form role="dialog" aria-modal="true" aria-labelledby="hr-form-title" onSubmit={saveRecord} className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
@@ -491,8 +817,8 @@ export function HROrganizationScreens({
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmation(null); }} onKeyDown={(event) => { if (event.key === "Escape") setConfirmation(null); }}>
           <section role="alertdialog" aria-modal="true" aria-labelledby="hr-confirm-title" aria-describedby="hr-confirm-description" className="w-full max-w-[420px] rounded-[15px] border border-white/70 bg-white p-5 shadow-[0_28px_90px_rgba(15,23,42,.3)]">
             <p className="text-[9px] font-bold uppercase tracking-[.14em] text-rose-700">Confirm status change</p>
-            <h2 id="hr-confirm-title" className="mt-2 text-[18px] font-bold text-slate-900">Deactivate {confirmation.kind}?</h2>
-            <p id="hr-confirm-description" className="mt-2 text-[13px] leading-5 text-slate-600"><strong>{confirmation.kind === "department" ? confirmation.record.name : confirmation.record.title}</strong> will be marked inactive and retained in this preview. Existing employee and job references are not removed.</p>
+            <h2 id="hr-confirm-title" className="mt-2 text-[18px] font-bold text-slate-900">Deactivate {confirmation.kind === "employee" ? "employee record" : confirmation.kind}?</h2>
+            <p id="hr-confirm-description" className="mt-2 text-[13px] leading-5 text-slate-600"><strong>{confirmation.kind === "job" ? confirmation.record.title : confirmation.record.name}</strong> will be marked inactive and retained in this preview. This changes only record status; employment dates and existing references remain unchanged.</p>
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" onClick={() => setConfirmation(null)} className="h-9 rounded-[8px] border border-slate-200 px-3.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
               <button type="button" onClick={confirmDeactivation} className="h-9 rounded-[8px] bg-rose-600 px-3.5 text-[11px] font-bold text-white hover:bg-rose-700">Deactivate</button>
