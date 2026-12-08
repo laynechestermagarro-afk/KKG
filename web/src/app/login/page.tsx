@@ -23,6 +23,9 @@ function LoginForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const hasPendingRegistration = searchParams.get("registered") === "pending";
+  const hasVerifiedEmail = searchParams.get("verified") === "1";
+  const hasPasswordSet = searchParams.get("passwordSet") === "1";
+  const authErrorParam = searchParams.get("authError");
   const accountState = searchParams.get("account");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -82,7 +85,10 @@ function LoginForm() {
       footer={<p className="text-center text-[11px] text-slate-500">New to Hope, Inc.? <Link href="/register" className="font-bold text-[#0f766e] hover:text-[#115e59]">Create an account</Link></p>}
     >
       <form onSubmit={submit} className="space-y-4" aria-busy={isSubmitting}>
-        {hasPendingRegistration && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-100 bg-emerald-50 px-3.5 py-3 text-[11px] leading-5 text-emerald-800">Your access request was received. An administrator must approve your account before you can sign in.</div>}
+        {hasPendingRegistration && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-100 bg-emerald-50 px-3.5 py-3 text-[11px] leading-5 text-emerald-800">Your access request was received. Check your email if verification is required, and wait for an administrator to approve your account before signing in.</div>}
+        {hasVerifiedEmail && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-100 bg-emerald-50 px-3.5 py-3 text-[11px] leading-5 text-emerald-800">Your email is verified. Once a Superadmin approves your account, you can sign in below.</div>}
+        {hasPasswordSet && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-100 bg-emerald-50 px-3.5 py-3 text-[11px] leading-5 text-emerald-800">Your password has been saved.</div>}
+        {authErrorParam === "invalid_link" && <div role="alert" className="rounded-[11px] border border-rose-100 bg-rose-50 px-3.5 py-3 text-[11px] leading-5 text-rose-800">That verification or recovery link is invalid or has expired. Request a new link or try signing in.</div>}
         {!isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-amber-100 bg-amber-50 px-3.5 py-3 text-[11px] leading-5 text-amber-900">Supabase is not configured. Sign-in is unavailable.</div>}
         {error && <div role="alert" className="flex items-start gap-2.5 rounded-[11px] border border-rose-100 bg-rose-50 px-3.5 py-3 text-[10px] leading-5 text-rose-800"><span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-100 font-bold">!</span>{error}</div>}
         <AuthField name="email" label="Work email" type="email" autoComplete="email" placeholder="you@company.com"/>

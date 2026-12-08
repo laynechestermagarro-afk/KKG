@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase nested relation rows arrive as JSON. */
 import { NextResponse } from "next/server";
 import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
+import { isValidIsoDate } from "@/lib/date-bounds";
 
 const reportRights: Record<string, string> = {
   "top-customers": "view_top_customers", "product-master": "view_product_master_list",
@@ -49,6 +50,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ repo
     "top-customers": "report_top_customers", "top-products": "report_top_products", "top-sales": "report_top_sales",
   };
   if (topFunctions[report]) {
+    if (!isValidIsoDate(from) || !isValidIsoDate(to) || from > to) {
+      return NextResponse.json({ error: "Enter a valid report date range." }, { status: 400 });
+    }
     const { data, error } = await db.rpc(topFunctions[report], { p_from: from, p_to: to, p_limit: topN });
     if (error) return NextResponse.json({ error: "Could not load sales report." }, { status: 500 });
     rows = data ?? [];
