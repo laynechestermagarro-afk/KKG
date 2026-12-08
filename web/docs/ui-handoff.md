@@ -16,6 +16,8 @@ This handoff covers the current high-fidelity UI for:
 - Rights editor: select **Manage rights** for an eligible account
 - Sprint 4 Reports and Superadmin Audit Log preview: select **Reports** in the application navigation
 
+The consolidated Sprint 4 hi-fi handoff for sales, payments, balances, reports, and audit viewer is in [sprint4-hi-fi-handoff.md](./sprint4-hi-fi-handoff.md).
+
 The authentication screens share `src/components/auth-layout.tsx`. The dashboard, customer directory/profile, product catalog/price history, user list, and rights editor are rendered from `src/app/page.tsx`. Sprint 3 employee, department, and job screens are rendered by `src/components/hr-organization-screens.tsx`.
 
 ## Visual system
@@ -109,7 +111,7 @@ The Sprint 4 report center and Superadmin audit log preview are documented in [s
 - User preview can inspect active catalog entries and price history but cannot add or change records. Product and price changes live in React page state and reset on refresh.
 - After adding a product, the catalog clears the prior search and returns to Active so the new record is visible; editing preserves the current view.
 
-### Sales entry and line items (Sprint 4 wireframe)
+### Sales entry and line items (Sprint 4 hi-fi mockup)
 
 **Design rationale:** Keep sales entry focused on transaction details, itemized quantities, and a continuously updated total. Use the product's latest price effective on the selected sales date; do not imply that taxes or discounts are included.
 
@@ -119,7 +121,7 @@ The Sprint 4 report center and Superadmin audit log preview are documented in [s
 
 **Prototype boundary:** Sales and line items are client-side preview state only; saving appends to the in-memory transaction list and refresh clears it. Sales entry does not calculate tax or discounts, reserve inventory, or record payments. Production integration must revalidate customer/product status and effective prices on the server and persist the transaction and its lines atomically.
 
-### Payment register and customer balances (Sprint 5 wireframe)
+### Payment register and customer balances (Sprint 4 hi-fi mockup)
 
 **Design rationale:** Keep payment history separate from customer receivables so staff can review what was recorded and what is still due without confusing either with a payment processor or bank reconciliation.
 
