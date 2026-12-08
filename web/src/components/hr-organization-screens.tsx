@@ -32,6 +32,17 @@ type Employee = {
   stamp: string;
 };
 
+type JobHistoryEntry = {
+  id: string;
+  employeeCode: string;
+  jobCode: string;
+  departmentCode: string;
+  effectiveDate: string;
+  salary: number;
+  status: RecordStatus;
+  stamp: string;
+};
+
 type DirectoryForm =
   | { kind: "department"; record: Department | null }
   | { kind: "job"; record: Job | null };
@@ -59,6 +70,7 @@ const initialJobs: Job[] = [
   { code: "J-002", title: "Sales Executive", departmentCode: "D-002", description: "Support customer accounts and sales activity.", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
   { code: "J-003", title: "Accountant", departmentCode: "D-003", description: "Maintain accurate financial records.", status: "Active", stamp: "EDITED · Admin · Nov 14, 2026" },
   { code: "J-004", title: "Operations Coordinator", departmentCode: "D-004", description: "Coordinate day-to-day operations.", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
+  { code: "J-005", title: "Junior Developer", departmentCode: "D-001", description: "Early-career software development role.", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
 ];
 
 const initialEmployees: Employee[] = [
@@ -66,6 +78,15 @@ const initialEmployees: Employee[] = [
   { code: "E-002", name: "Maria Santos", hireDate: "2022-08-01", separationDate: "", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
   { code: "E-003", name: "Lea Cruz", hireDate: "2023-02-13", separationDate: "", status: "Active", stamp: "EDITED · Admin · Nov 14, 2026" },
   { code: "E-004", name: "García", hireDate: "2020-06-15", separationDate: "2025-12-31", status: "Inactive", stamp: "DEACTIVATED · Admin · Jan 2, 2026" },
+];
+
+const initialJobHistory: JobHistoryEntry[] = [
+  { id: "JH-001", employeeCode: "E-001", jobCode: "J-005", departmentCode: "D-001", effectiveDate: "2021-04-19", salary: 52000, status: "Active", stamp: "CREATED · Admin · Apr 19, 2021" },
+  { id: "JH-002", employeeCode: "E-001", jobCode: "J-001", departmentCode: "D-001", effectiveDate: "2023-02-01", salary: 72000, status: "Active", stamp: "CREATED · Admin · Feb 1, 2023" },
+  { id: "JH-003", employeeCode: "E-001", jobCode: "J-001", departmentCode: "D-001", effectiveDate: "2025-01-01", salary: 84000, status: "Active", stamp: "EDITED · Admin · Jan 1, 2025" },
+  { id: "JH-004", employeeCode: "E-002", jobCode: "J-002", departmentCode: "D-002", effectiveDate: "2022-08-01", salary: 62000, status: "Active", stamp: "CREATED · Admin · Aug 1, 2022" },
+  { id: "JH-005", employeeCode: "E-002", jobCode: "J-002", departmentCode: "D-002", effectiveDate: "2024-01-01", salary: 68000, status: "Active", stamp: "EDITED · Admin · Jan 1, 2024" },
+  { id: "JH-006", employeeCode: "E-003", jobCode: "J-003", departmentCode: "D-003", effectiveDate: "2023-02-13", salary: 70000, status: "Active", stamp: "CREATED · Admin · Feb 13, 2023" },
 ];
 
 function nextCode(records: { code: string }[], prefix: string) {
@@ -94,14 +115,132 @@ function employeeInitials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
 }
 
+function localDateString() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function formatSalary(amount: number) {
+  return new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+function JobHistoryTimeline({
+  employee,
+  entries,
+  jobs,
+  departments,
+  canView,
+  canManage,
+}: {
+  employee: Employee;
+  entries: JobHistoryEntry[];
+  jobs: Job[];
+  departments: Department[];
+  canView: boolean;
+  canManage: boolean;
+}) {
+  const visibleEntries = entries
+    .filter((entry) => canManage || entry.status === "Active")
+    .sort((left, right) => right.effectiveDate.localeCompare(left.effectiveDate));
+  const currentEntry = visibleEntries.find((entry) => entry.status === "Active" && entry.effectiveDate <= localDateString());
+
+  if (!canView) {
+    return (
+      <section aria-labelledby="job-history-title" className="rounded-[14px] border border-slate-200 bg-white p-5 shadow-[0_3px_12px_rgba(15,23,42,.025)] sm:p-6">
+        <div className="flex items-start gap-3">
+          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700">
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>
+          </span>
+          <div>
+            <h3 id="job-history-title" className="text-[13px] font-bold text-slate-900">Job history restricted</h3>
+            <p className="mt-1 text-[12px] leading-5 text-slate-600">Your account does not have the <strong>View Job History</strong> permission. Ask an administrator to grant access.</p>
+            <p className="mt-2 text-[11px] text-slate-500">History details and compensation are hidden.</p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="job-history-title" className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+      <header className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div>
+          <h3 id="job-history-title" className="text-[14px] font-bold text-slate-900">Job history</h3>
+          <p className="mt-1 text-[11px] text-slate-500">Effective-dated roles and compensation for {employee.name}.</p>
+        </div>
+        <span className="w-fit rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-[#1d4ed8]">{visibleEntries.length} {visibleEntries.length === 1 ? "record" : "records"}</span>
+      </header>
+      {visibleEntries.length ? (
+        <ol aria-label={`Job history timeline for ${employee.name}`} className="relative space-y-0 px-5 py-5 before:absolute before:bottom-9 before:left-[30px] before:top-8 before:w-px before:bg-slate-200 sm:px-6">
+          {visibleEntries.map((entry, index) => {
+            const job = jobs.find((item) => item.code === entry.jobCode);
+            const department = departments.find((item) => item.code === entry.departmentCode);
+            const previousEntry = visibleEntries[index + 1];
+            const isCurrent = currentEntry?.id === entry.id;
+            const isScheduled = entry.effectiveDate > localDateString();
+            const changeLabel = isScheduled
+              ? "Scheduled"
+              : !previousEntry
+                ? "First assignment"
+                : entry.jobCode !== previousEntry.jobCode || entry.departmentCode !== previousEntry.departmentCode
+                  ? "Role change"
+                  : entry.salary !== previousEntry.salary
+                    ? "Compensation update"
+                    : "Assignment update";
+
+            return (
+              <li key={entry.id} className="relative pb-4 pl-8 last:pb-0">
+                <span aria-hidden="true" className={`absolute left-[1px] top-5 z-10 h-3 w-3 rounded-full ring-4 ring-white ${isCurrent ? "bg-blue-600" : "bg-slate-300"}`}/>
+                <article aria-label={`${isCurrent ? "Current role" : changeLabel}: ${job?.title ?? "Job title unavailable"}`} className={`rounded-[11px] border p-4 ${isCurrent ? "border-blue-200 bg-blue-50/50" : entry.status === "Inactive" ? "border-slate-200 bg-slate-50/80" : "border-slate-100 bg-white"}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[10px] font-semibold text-slate-500">Effective {formatEmployeeDate(entry.effectiveDate)}</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isCurrent && <span className="rounded-full bg-blue-100 px-2 py-1 text-[9px] font-bold text-blue-800">Current</span>}
+                      {(!isCurrent || changeLabel !== "Assignment update") && <span className={`rounded-full px-2 py-1 text-[9px] font-semibold ${isScheduled ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600"}`}>{changeLabel}</span>}
+                      {canManage && <span className={`rounded-full px-2 py-1 text-[9px] font-semibold ${entry.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-700"}`}>{entry.status}</span>}
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                      <h4 className="text-[13px] font-bold text-slate-900">{job?.title ?? "Job title unavailable"}</h4>
+                      <p className="mt-1 text-[11px] text-slate-600">{department?.name ?? "Department unavailable"}</p>
+                    </div>
+                    <div className="sm:text-right">
+                      <p className="text-[9px] font-semibold uppercase tracking-[.08em] text-slate-500">Salary</p>
+                      <p className="mt-1 text-[14px] font-bold tabular-nums text-slate-900">{formatSalary(entry.salary)}</p>
+                    </div>
+                  </div>
+                  {canManage && <p className="mt-3 border-t border-slate-100 pt-2 text-[10px] text-slate-500">Last activity · {entry.stamp}</p>}
+                </article>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <div className="px-5 py-10 text-center">
+          <p className="text-[12px] font-semibold text-slate-800">No job history recorded</p>
+          <p className="mt-1 text-[11px] text-slate-500">History entries will appear here when they are available.</p>
+        </div>
+      )}
+      <p className="border-t border-slate-100 px-5 py-3 text-[10px] leading-5 text-slate-500 sm:px-6">The latest active entry effective on or before today is the current assignment. Salary is visible only with the View Job History permission.</p>
+    </section>
+  );
+}
+
 export function HROrganizationScreens({
   activeTab,
   onTabChange,
   role,
+  canViewJobHistory,
 }: {
   activeTab: HRTab;
   onTabChange: (tab: HRTab) => void;
   role: Role;
+  canViewJobHistory: boolean;
 }) {
   const [departments, setDepartments] = useState(initialDepartments);
   const [jobs, setJobs] = useState(initialJobs);
@@ -149,12 +288,21 @@ export function HROrganizationScreens({
   const selectedAssignment = selectedEmployee
     ? employeeAssignments.find((assignment) => assignment.employeeCode === selectedEmployee.code)
     : undefined;
-  const selectedDepartment = selectedAssignment
-    ? departments.find((department) => department.code === selectedAssignment.departmentCode)
+  const selectedHistory = selectedEmployee
+    ? initialJobHistory
+      .filter((entry) => entry.employeeCode === selectedEmployee.code && entry.status === "Active" && entry.effectiveDate <= localDateString())
+      .sort((left, right) => right.effectiveDate.localeCompare(left.effectiveDate))[0]
     : undefined;
-  const selectedJob = selectedAssignment
-    ? jobs.find((job) => job.code === selectedAssignment.jobCode)
-    : undefined;
+  const selectedDepartment = selectedHistory
+    ? departments.find((department) => department.code === selectedHistory.departmentCode)
+    : selectedAssignment
+      ? departments.find((department) => department.code === selectedAssignment.departmentCode)
+      : undefined;
+  const selectedJob = selectedHistory
+    ? jobs.find((job) => job.code === selectedHistory.jobCode)
+    : selectedAssignment
+      ? jobs.find((job) => job.code === selectedAssignment.jobCode)
+      : undefined;
   const activeEmployeeRecords = employees.filter((employee) => employee.status === "Active").length;
   const inactiveEmployeeRecords = employees.length - activeEmployeeRecords;
   const currentEmployees = employees.filter((employee) => !employee.separationDate).length;
@@ -499,8 +647,15 @@ export function HROrganizationScreens({
                   ) : <p className="mt-4 text-[12px] leading-5 text-slate-600">No current job assignment is recorded in this preview.</p>}
                 </section>
               </div>
-              <p className="border-t border-slate-100 px-5 py-3 text-[11px] leading-5 text-slate-500 sm:px-6">Job and salary history is kept out of this profile. The separate history view is permission-controlled and designed in the next Sprint 3 task.</p>
             </section>
+            <JobHistoryTimeline
+              employee={selectedEmployee}
+              entries={initialJobHistory.filter((entry) => entry.employeeCode === selectedEmployee.code)}
+              jobs={jobs}
+              departments={departments}
+              canView={canViewJobHistory}
+              canManage={canManage}
+            />
           </>
         ) : (
           <>

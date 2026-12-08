@@ -99,9 +99,19 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 
 **Layout and component structure:** The Employees tab includes employee-count cards, search, separate record-status and employment-status filters, and a responsive directory. Rows show employee number/name, current department and job title, hire date, and employment state. Managers also see record status and last activity. Selecting **View profile** opens a focused profile with employment dates, current assignment, and manager-only record metadata.
 
-**Key interactions and role differences:** Superadmin and Admin previews can add/edit employee names and employment dates, deactivate records with confirmation, and restore inactive records. Hire dates are required; a separation date before the hire date is rejected. Deactivation changes only record status and never changes employment dates. User preview is read-only and shows active records without a separation date; it hides record status, stamps, and management actions. The Human Resources navigation item is available to User so the read-only employee, job, and department screens can be reached. Job/salary history is not included in the profile and remains a separate permission-controlled design task.
+**Key interactions and role differences:** Superadmin and Admin previews can add/edit employee names and employment dates, deactivate records with confirmation, and restore inactive records. Hire dates are required; a separation date before the hire date is rejected. Deactivation changes only record status and never changes employment dates. User preview is read-only and shows active records without a separation date; it hides record status, stamps, and management actions. The Human Resources navigation item is available to User so the read-only employee, job, and department screens can be reached. A separate permission-controlled timeline in the profile shows job and salary history only to users with the View Job History right.
 
 **Suggested shadcn/ui components:** Tabs, Card, Input, Select, Table, Badge, Button, Dialog, and AlertDialog. The current project does not include shadcn/ui, so the wireframe uses the existing React and Tailwind component patterns rather than adding dependencies.
+
+### Human Resources — Job History Timeline (Sprint 3 wireframe)
+
+**Design rationale:** Present each effective-dated job-history row as a chronological event, with the current assignment easy to identify. Job title, department, and salary belong to the same history record; repeated titles can still represent a compensation change. Timeline dates and salary values are illustrative preview data, not real compensation records.
+
+**Layout and component structure:** The employee profile includes a vertical timeline ordered newest first. Each event shows its effective date, job title, department, change type, and salary (formatted as PHP). The latest active event effective on or before today is marked **Current**. Managers also see the history row's status and last-activity stamp. Empty history and permission-restricted states retain the same profile context.
+
+**Key interactions and role differences:** The timeline is read-only in this UI wireframe; adding and editing history records remain separate developer work. Superadmin and Admin previews can view the full timeline. User preview follows Alex Rivera's demo rights: the initial rights do not include **View Job History**, so the timeline and compensation stay hidden behind a restricted-access state. Granting the right to Alex in User Management updates the User preview to show active history rows without management metadata. UI visibility is not server-side authorization.
+
+**Suggested shadcn/ui components:** Card, Badge, Separator, and a custom accessible ordered-list timeline. The current project does not include shadcn/ui, so the timeline uses existing React and Tailwind patterns.
 
 ### User management
 
@@ -157,7 +167,9 @@ Before production use:
 - In Human Resources, switch among Employees, Jobs, and Departments; search and filter job/department directories; create/edit records; cancel and confirm deactivation; restore inactive rows; and verify User preview is read-only.
 - In the employee directory, search by number/name/job/department; filter record status independently from current/separated employment; view a profile; add/edit a record; and verify separation-date validation.
 - Confirm employee deactivation and restoration change only record status, not hire or separation dates. Verify User sees only current active records and no status, stamp, or management controls.
-- Verify employee profile omits salary and job-history details; the history screen remains permission-controlled and is handled in its follow-on design task.
+- Verify the profile timeline orders effective-dated job changes newest first and marks the latest effective active record as Current.
+- Verify Superadmin/Admin can view history and salary; User without View Job History sees only the restricted state, then grant Alex the right and confirm the User preview shows active history without status/stamps.
+- Verify timeline manager metadata is hidden for User, and the empty-history state retains the profile layout.
 - At phone width, verify the HR tables scroll inside their own container without causing page-level horizontal overflow; confirm job catalog rows do not expose salary data.
 - Search/filter customers; open a profile; add and edit a customer; verify editing an inactive customer preserves its status and that Deactivate/Restore updates the directory.
 - Search customers with no matches and confirm the empty state offers a clear-filter action. Submit a whitespace-only name and verify the inline error.

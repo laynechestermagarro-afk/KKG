@@ -801,7 +801,12 @@ export default function Home() {
 
   function renderSimpleModule() {
     if (activeModule === "Human Resources") {
-      return <HROrganizationScreens activeTab={hrTab} onTabChange={setHrTab} role={role}/>;
+      return <HROrganizationScreens
+        activeTab={hrTab}
+        onTabChange={setHrTab}
+        role={role}
+        canViewJobHistory={role !== "User" || (userPermissions["alex@hope.local"] ?? []).includes("View Job History")}
+      />;
     }
 
     const content: Record<Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources">, { title: string; columns: string[]; rows: string[][] }> = {
