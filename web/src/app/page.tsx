@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { HROrganizationScreens } from "@/components/hr-organization-screens";
 
 type Role = "Superadmin" | "Admin" | "User";
 type ModuleName =
@@ -109,7 +110,7 @@ export default function Home() {
   const [productNotice, setProductNotice] = useState("");
   const [priceNotice, setPriceNotice] = useState("");
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
-  const [hrTab, setHrTab] = useState("Employees");
+  const [hrTab, setHrTab] = useState<"Employees" | "Jobs" | "Departments">("Departments");
   const [rightsModal, setRightsModal] = useState<string | null>(null);
   const [rightsModule, setRightsModule] = useState("Customer");
   const [rightsDraft, setRightsDraft] = useState<string[]>([]);
@@ -799,14 +800,17 @@ export default function Home() {
   }
 
   function renderSimpleModule() {
-    const content: Record<Exclude<ModuleName, "Dashboard" | "Customers" | "Products">, { title: string; columns: string[]; rows: string[][] }> = {
-      "Human Resources": { title: "Human Resources", columns: ["Employee","Department","Job","Status","Actions"], rows: [["E-001 · Juan Reyes","Engineering","Software Engineer","Active","History  Edit"],["E-002 · Maria Santos","Sales","Sales Executive","Active","History  Edit"],["E-003 · Lea Cruz","Finance","Accountant","Active","History  Edit"]] },
+    if (activeModule === "Human Resources") {
+      return <HROrganizationScreens activeTab={hrTab} onTabChange={setHrTab} role={role}/>;
+    }
+
+    const content: Record<Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources">, { title: string; columns: string[]; rows: string[][] }> = {
       "Sales": { title: "Sales Management", columns: ["Transaction","Customer","Sales Date","Employee","Total","Actions"], rows: [["T-001","Acme Corporation","2026-10-01","Juan Reyes","$234.50","Details  Edit"],["T-002","Globex Industries","2026-10-02","Maria Santos","$510.00","Details  Edit"],["T-003","Soylent LLC","2026-10-03","Juan Reyes","$140.00","Details  Edit"]] },
       "Reports": { title: "Reports", columns: ["Report","Description","Action"], rows: [["Top Customers","Who buys the most?","Print  Save PDF"],["Product Master List","Products and current prices","Print  Save PDF"],["Top Products","Top products by sales amount","Print  Save PDF"],["Active Employees","Employees currently working","Print  Save PDF"]] },
       "User Management": { title: "User Management", columns: ["Name","Email","Role","Status","Actions"], rows: [["Alex Rivera","alex@hope.local","User","Active","Block  Rights  Edit"],["Lisa Park","lisa@hope.local","Admin","Active","—"],["Juan Reyes","juan@hope.local","User","Blocked","Unblock  Rights  Edit"]] },
       "System Settings": { title: "System Settings", columns: ["Setting","Value","Action"], rows: [["Organization","Hope, Inc.","Edit"],["Currency","USD","Edit"],["Audit Logging","Enabled","Edit"]] },
     };
-    const page = content[activeModule as Exclude<ModuleName, "Dashboard" | "Customers" | "Products">];
+    const page = content[activeModule as Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources">];
 
     if (activeModule === "User Management") {
       const selectedUser = managedUsers.find((user) => user.email === rightsModal);
@@ -955,7 +959,7 @@ export default function Home() {
         </div>
       );
     }
-    return <div className="p-4 md:p-7 max-w-[1500px] mx-auto"><div className="bg-white border border-slate-200 rounded-lg overflow-hidden"><div className="h-16 px-5 flex items-center justify-between border-b border-slate-100"><h1 className="text-[14px] font-bold text-slate-800">{page.title}</h1>{activeModule !== "Reports" && activeModule !== "System Settings" && <button className="h-9 px-3 rounded-md bg-[#2f73df] text-white text-[11px] font-bold">+ {activeModule === "Sales" ? "New Sale" : `Add ${activeModule === "Human Resources" ? "Employee" : "Item"}`}</button>}</div>{activeModule === "Human Resources" && <div className="px-5 h-12 flex items-end gap-6 border-b border-slate-100">{["Employees","Jobs","Departments"].map((name) => <button key={name} onClick={() => setHrTab(name)} className={`h-10 border-b-2 text-[11px] font-bold ${hrTab === name ? "border-[#2f73df] text-[#2f73df]" : "border-transparent text-slate-500"}`}>{name}</button>)}</div>}<div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left"><thead><tr className="h-10 bg-slate-50 text-[9px] uppercase tracking-[0.08em] text-slate-400">{page.columns.map((column) => <th key={column} className="px-5">{column}</th>)}</tr></thead><tbody>{page.rows.map((row) => <tr key={row[0]} className="h-[58px] border-t border-slate-100 text-[11px]">{row.map((cell,index) => <td key={`${row[0]}-${index}`} className={`px-5 ${index === 0 ? "font-bold text-slate-700" : "text-slate-500"}`}>{cell}</td>)}</tr>)}</tbody></table></div></div></div>;
+    return <div className="p-4 md:p-7 max-w-[1500px] mx-auto"><div className="bg-white border border-slate-200 rounded-lg overflow-hidden"><div className="h-16 px-5 flex items-center justify-between border-b border-slate-100"><h1 className="text-[14px] font-bold text-slate-800">{page.title}</h1>{activeModule !== "Reports" && activeModule !== "System Settings" && <button className="h-9 px-3 rounded-md bg-[#2f73df] text-white text-[11px] font-bold">+ {activeModule === "Sales" ? "New Sale" : "Add Item"}</button>}</div><div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left"><thead><tr className="h-10 bg-slate-50 text-[9px] uppercase tracking-[0.08em] text-slate-400">{page.columns.map((column) => <th key={column} className="px-5">{column}</th>)}</tr></thead><tbody>{page.rows.map((row) => <tr key={row[0]} className="h-[58px] border-t border-slate-100 text-[11px]">{row.map((cell,index) => <td key={`${row[0]}-${index}`} className={`px-5 ${index === 0 ? "font-bold text-slate-700" : "text-slate-500"}`}>{cell}</td>)}</tr>)}</tbody></table></div></div></div>;
   }
 
   return (
