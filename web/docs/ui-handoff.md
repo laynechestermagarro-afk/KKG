@@ -10,10 +10,11 @@ This handoff covers the current high-fidelity UI for:
 - Main dashboard: `/`
 - Customer directory and customer profile: select **Customers** in the application navigation
 - Product catalog and price history: select **Products** in the application navigation
+- Human Resources department and job directories: select **Human Resources**, then **Departments** or **Jobs**
 - User management: select **User Management** in the application navigation
 - Rights editor: select **Manage rights** for an eligible account
 
-The authentication screens share `src/components/auth-layout.tsx`. The dashboard, customer directory/profile, product catalog/price history, user list, and rights editor are rendered from `src/app/page.tsx`.
+The authentication screens share `src/components/auth-layout.tsx`. The dashboard, customer directory/profile, product catalog/price history, user list, and rights editor are rendered from `src/app/page.tsx`. Sprint 3 department and job directories are rendered by `src/components/hr-organization-screens.tsx`; its Employees tab remains a preview for the next design task.
 
 ## Visual system
 
@@ -82,6 +83,16 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 - User preview can inspect active catalog entries and price history but cannot add or change records. Product and price changes live in React page state and reset on refresh.
 - After adding a product, the catalog clears the prior search and returns to Active so the new record is visible; editing preserves the current view.
 
+### Human Resources — Departments and Jobs (Sprint 3 wireframes)
+
+**Design rationale:** Keep organization structure easy to scan and maintain with distinct department and job directories, visible active/inactive status, and employee counts. Job screens intentionally omit salary details; those belong to permission-controlled employee history.
+
+**Layout and component structure:** The Human Resources workspace has keyboard-accessible Employees, Jobs, and Departments tabs. Department rows show code, name, description, employee count, status, and last activity. Job rows show code, title, department, assigned employee count, status, and last activity. Both directories use summary cards, search, status filters, responsive horizontally scrollable tables, empty states, and add/edit dialogs.
+
+**Key interactions and role differences:** Superadmin and Admin previews can search and filter, add or edit records, deactivate with confirmation, and restore inactive records. New records clear the existing search and return to Active. User preview is read-only and shows active records only. Codes are assigned automatically; changes are preview-only and reset when leaving Human Resources or refreshing.
+
+**Suggested shadcn/ui components:** Tabs, Card, Input, Select, Table, Badge, Button, Dialog, and AlertDialog. The current project does not include shadcn/ui, so the wireframe uses the existing React and Tailwind component patterns rather than adding dependencies.
+
 ### User management
 
 - Summary cards and status counts reflect only accounts visible to the selected role.
@@ -133,6 +144,8 @@ Before production use:
 - `npm run lint` and `npm run build` pass from `web/`.
 - Verify the four auth routes render at desktop and mobile widths; show/hide password controls work.
 - Verify dashboard actions open the correct module and the main navigation returns to Dashboard.
+- In Human Resources, switch among Employees, Jobs, and Departments; search and filter job/department directories; create/edit records; cancel and confirm deactivation; restore inactive rows; and verify User preview is read-only.
+- At phone width, verify the HR tables scroll inside their own container without causing page-level horizontal overflow; confirm job catalog rows do not expose salary data.
 - Search/filter customers; open a profile; add and edit a customer; verify editing an inactive customer preserves its status and that Deactivate/Restore updates the directory.
 - Search customers with no matches and confirm the empty state offers a clear-filter action. Submit a whitespace-only name and verify the inline error.
 - Search/filter products; add and edit a product; verify Deactivate/Restore and read-only User preview behavior.

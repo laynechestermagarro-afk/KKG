@@ -1,0 +1,505 @@
+"use client";
+
+import { useState, type FormEvent, type KeyboardEvent } from "react";
+
+type HRTab = "Employees" | "Jobs" | "Departments";
+type RecordStatus = "Active" | "Inactive";
+type Role = "Superadmin" | "Admin" | "User";
+
+type Department = {
+  code: string;
+  name: string;
+  description: string;
+  status: RecordStatus;
+  stamp: string;
+};
+
+type Job = {
+  code: string;
+  title: string;
+  departmentCode: string;
+  description: string;
+  status: RecordStatus;
+  stamp: string;
+};
+
+type DirectoryForm =
+  | { kind: "department"; record: Department | null }
+  | { kind: "job"; record: Job | null };
+
+type StatusConfirmation =
+  | { kind: "department"; record: Department }
+  | { kind: "job"; record: Job };
+
+const employeeAssignments = [
+  { departmentCode: "D-001", jobCode: "J-001" },
+  { departmentCode: "D-002", jobCode: "J-002" },
+  { departmentCode: "D-003", jobCode: "J-003" },
+];
+
+const initialDepartments: Department[] = [
+  { code: "D-001", name: "Engineering", description: "Product engineering and technical operations.", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
+  { code: "D-002", name: "Sales", description: "Customer relationships and commercial growth.", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
+  { code: "D-003", name: "Finance", description: "Accounting, controls, and financial planning.", status: "Active", stamp: "EDITED · Admin · Nov 14, 2026" },
+  { code: "D-004", name: "Operations", description: "Business operations and workplace services.", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
+];
+
+const initialJobs: Job[] = [
+  { code: "J-001", title: "Software Engineer", departmentCode: "D-001", description: "Build and maintain internal systems.", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
+  { code: "J-002", title: "Sales Executive", departmentCode: "D-002", description: "Support customer accounts and sales activity.", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
+  { code: "J-003", title: "Accountant", departmentCode: "D-003", description: "Maintain accurate financial records.", status: "Active", stamp: "EDITED · Admin · Nov 14, 2026" },
+  { code: "J-004", title: "Operations Coordinator", departmentCode: "D-004", description: "Coordinate day-to-day operations.", status: "Active", stamp: "CREATED · System · Oct 1, 2026" },
+];
+
+const employeePreview = [
+  { code: "E-001", name: "Juan Reyes", department: "Engineering", job: "Software Engineer", status: "Active" },
+  { code: "E-002", name: "Maria Santos", department: "Sales", job: "Sales Executive", status: "Active" },
+  { code: "E-003", name: "Lea Cruz", department: "Finance", job: "Accountant", status: "Active" },
+];
+
+function nextCode(records: { code: string }[], prefix: string) {
+  const lastNumber = records.reduce((highest, record) => {
+    const number = Number(record.code.match(/\d+$/)?.[0] ?? 0);
+    return Math.max(highest, number);
+  }, 0);
+  return `${prefix}-${String(lastNumber + 1).padStart(3, "0")}`;
+}
+
+function makeStamp(action: "CREATED" | "EDITED" | "DEACTIVATED" | "RESTORED", role: Role) {
+  const actor = role === "Superadmin" ? "System" : "Admin";
+  return `${action} · ${actor} · ${new Date().toLocaleString()}`;
+}
+
+export function HROrganizationScreens({
+  activeTab,
+  onTabChange,
+  role,
+}: {
+  activeTab: HRTab;
+  onTabChange: (tab: HRTab) => void;
+  role: Role;
+}) {
+  const [departments, setDepartments] = useState(initialDepartments);
+  const [jobs, setJobs] = useState(initialJobs);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"Active" | "Inactive" | "All">("Active");
+  const [form, setForm] = useState<DirectoryForm | null>(null);
+  const [formError, setFormError] = useState("");
+  const [confirmation, setConfirmation] = useState<StatusConfirmation | null>(null);
+  const [notice, setNotice] = useState("");
+  const canManage = role !== "User";
+  const isDepartmentView = activeTab === "Departments";
+  const isJobView = activeTab === "Jobs";
+  const recordName = isDepartmentView ? "department" : "job";
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+
+  const visibleDepartments = departments.filter((department) => {
+    const matchesStatus = canManage ? statusFilter === "All" || department.status === statusFilter : department.status === "Active";
+    const matchesQuery = [department.code, department.name, department.description]
+      .some((value) => value.toLocaleLowerCase().includes(normalizedQuery));
+    return matchesStatus && matchesQuery;
+  });
+  const visibleJobs = jobs.filter((job) => {
+    const departmentName = departments.find((department) => department.code === job.departmentCode)?.name ?? "";
+    const matchesStatus = canManage ? statusFilter === "All" || job.status === statusFilter : job.status === "Active";
+    const matchesQuery = [job.code, job.title, job.description, departmentName]
+      .some((value) => value.toLocaleLowerCase().includes(normalizedQuery));
+    return matchesStatus && matchesQuery;
+  });
+  const activeDepartments = departments.filter((department) => department.status === "Active").length;
+  const activeJobs = jobs.filter((job) => job.status === "Active").length;
+  const assignedPeople = employeeAssignments.length;
+  const departmentCounts = {
+    Active: activeDepartments,
+    Inactive: departments.length - activeDepartments,
+    All: departments.length,
+  };
+  const jobCounts = {
+    Active: activeJobs,
+    Inactive: jobs.length - activeJobs,
+    All: jobs.length,
+  };
+  const counts = isDepartmentView ? departmentCounts : jobCounts;
+  const visibleCount = isDepartmentView ? visibleDepartments.length : visibleJobs.length;
+  const recordCount = isDepartmentView ? departments.length : jobs.length;
+  const totalCount = canManage
+    ? recordCount
+    : isDepartmentView ? activeDepartments : activeJobs;
+  const heading = isDepartmentView ? "Departments" : isJobView ? "Jobs" : "Employees";
+  const description = isDepartmentView
+    ? "Organize teams and keep department records consistent."
+    : isJobView
+      ? "Define job titles and their home departments."
+      : "Review the employee roster and its organization.";
+
+  function changeTab(tab: HRTab) {
+    onTabChange(tab);
+    setQuery("");
+    setStatusFilter("Active");
+    setNotice("");
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
+    const tabs: HRTab[] = ["Employees", "Jobs", "Departments"];
+    const offset = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!offset) return;
+    event.preventDefault();
+    const nextTab = tabs[(currentIndex + offset + tabs.length) % tabs.length];
+    changeTab(nextTab);
+    event.currentTarget.parentElement
+      ?.querySelector<HTMLButtonElement>(`[data-hr-tab="${nextTab}"]`)
+      ?.focus();
+  }
+
+  function openForm(kind: "department" | "job", record: Department | Job | null = null) {
+    if (kind === "department") {
+      setForm({ kind, record: record && "name" in record ? record : null });
+    } else {
+      setForm({ kind, record: record && "title" in record ? record : null });
+    }
+    setFormError("");
+    setNotice("");
+  }
+
+  function closeForm() {
+    setForm(null);
+    setFormError("");
+  }
+
+  function saveRecord(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!form) return;
+    const values = new FormData(event.currentTarget);
+    const isEditing = form.record !== null;
+
+    if (form.kind === "department") {
+      const name = String(values.get("name") ?? "").trim();
+      if (!name) {
+        setFormError("Enter a department name before saving.");
+        return;
+      }
+      const record: Department = {
+        code: form.record?.code ?? nextCode(departments, "D"),
+        name,
+        description: String(values.get("description") ?? "").trim(),
+        status: form.record?.status ?? "Active",
+        stamp: makeStamp(isEditing ? "EDITED" : "CREATED", role),
+      };
+      setDepartments((current) => form.record
+        ? current.map((department) => department.code === form.record?.code ? record : department)
+        : [record, ...current]);
+      setNotice(`${record.name} was ${isEditing ? "updated" : "added"}.`);
+    } else {
+      const title = String(values.get("title") ?? "").trim();
+      const departmentCode = String(values.get("departmentCode") ?? "");
+      if (!title) {
+        setFormError("Enter a job title before saving.");
+        return;
+      }
+      if (!departments.some((department) => department.code === departmentCode && department.status === "Active")) {
+        setFormError("Choose an active department for this job.");
+        return;
+      }
+      const record: Job = {
+        code: form.record?.code ?? nextCode(jobs, "J"),
+        title,
+        departmentCode,
+        description: String(values.get("description") ?? "").trim(),
+        status: form.record?.status ?? "Active",
+        stamp: makeStamp(isEditing ? "EDITED" : "CREATED", role),
+      };
+      setJobs((current) => form.record
+        ? current.map((job) => job.code === form.record?.code ? record : job)
+        : [record, ...current]);
+      setNotice(`${record.title} was ${isEditing ? "updated" : "added"}.`);
+    }
+
+    if (!isEditing) {
+      setQuery("");
+      setStatusFilter("Active");
+    }
+    closeForm();
+  }
+
+  function restoreDepartment(record: Department) {
+    setDepartments((current) => current.map((department) => department.code === record.code
+      ? { ...department, status: "Active", stamp: makeStamp("RESTORED", role) }
+      : department));
+    setNotice(`${record.name} was restored.`);
+  }
+
+  function restoreJob(record: Job) {
+    setJobs((current) => current.map((job) => job.code === record.code
+      ? { ...job, status: "Active", stamp: makeStamp("RESTORED", role) }
+      : job));
+    setNotice(`${record.title} was restored.`);
+  }
+
+  function confirmDeactivation() {
+    if (!confirmation) return;
+    if (confirmation.kind === "department") {
+      const record = confirmation.record;
+      setDepartments((current) => current.map((department) => department.code === record.code
+        ? { ...department, status: "Inactive", stamp: makeStamp("DEACTIVATED", role) }
+        : department));
+      setNotice(`${record.name} was deactivated.`);
+    } else {
+      const record = confirmation.record;
+      setJobs((current) => current.map((job) => job.code === record.code
+        ? { ...job, status: "Inactive", stamp: makeStamp("DEACTIVATED", role) }
+        : job));
+      setNotice(`${record.title} was deactivated.`);
+    }
+    setConfirmation(null);
+  }
+
+  const inputClass = "mt-1.5 h-10 w-full rounded-[9px] border border-slate-200 bg-white px-3 text-[12px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70";
+  const tabNames: HRTab[] = ["Employees", "Jobs", "Departments"];
+  const filterNames = ["Active", "Inactive", "All"] as const;
+
+  return (
+    <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Organization / human resources</p>
+          <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">{heading}</h1>
+          <p className="mt-1 text-[12px] text-slate-500">{description}</p>
+        </div>
+        {canManage && isDepartmentView && (
+          <button type="button" onClick={() => openForm("department")} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+            <span aria-hidden="true" className="text-base leading-none">+</span>Add department
+          </button>
+        )}
+        {canManage && isJobView && (
+          <button type="button" onClick={() => openForm("job")} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+            <span aria-hidden="true" className="text-base leading-none">+</span>Add job
+          </button>
+        )}
+      </section>
+
+      {notice && (
+        <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-[10px] border border-emerald-100 bg-emerald-50 px-4 py-3 text-[12px] text-emerald-800">
+          <span>{notice}</span>
+          <button type="button" aria-label="Dismiss update" onClick={() => setNotice("")} className="flex h-7 w-7 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100">×</button>
+        </div>
+      )}
+
+      <div role="tablist" aria-label="Human Resources sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
+        {tabNames.map((tab, index) => (
+          <button
+            key={tab}
+            id={`hr-tab-${tab}`}
+            data-hr-tab={tab}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab}
+            aria-controls="hr-panel"
+            tabIndex={activeTab === tab ? 0 : -1}
+            onClick={() => changeTab(tab)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
+            className={`shrink-0 border-b-2 px-4 py-3 text-[12px] font-semibold transition ${activeTab === tab ? "border-[#2563eb] text-[#1d4ed8]" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
+
+      <div id="hr-panel" role="tabpanel" aria-labelledby={`hr-tab-${activeTab}`} tabIndex={0} className="space-y-5 outline-none">
+        {activeTab === "Employees" ? (
+          <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+            <div className="border-b border-slate-100 px-5 py-4">
+              <h2 className="text-[14px] font-bold text-slate-900">Employee roster</h2>
+              <p className="mt-1 text-[11px] text-slate-500">A preview of employees linked to the department and job directories.</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left">
+                <thead><tr className="h-10 bg-[#f8fafc] text-[10px] font-bold uppercase tracking-[.08em] text-slate-500"><th className="px-5">Employee</th><th className="px-5">Department</th><th className="px-5">Job title</th><th className="px-5">Status</th></tr></thead>
+                <tbody>{employeePreview.map((employee) => (
+                  <tr key={employee.code} className="h-[64px] border-t border-slate-100 text-[12px]">
+                    <td className="px-5"><span className="block font-semibold text-slate-800">{employee.name}</span><span className="mt-0.5 block text-[11px] text-slate-500">{employee.code}</span></td>
+                    <td className="px-5 text-slate-600">{employee.department}</td>
+                    <td className="px-5 text-slate-600">{employee.job}</td>
+                    <td className="px-5"><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">{employee.status}</span></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <p className="border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500">Employee create, edit, and profile wireframes are planned in the next Sprint 3 design task.</p>
+          </section>
+        ) : (
+          <>
+            <section aria-label={`${heading} summary`} className={`grid gap-3 ${canManage ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+              {canManage ? (
+                <>
+                  <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+                    <p className="text-[11px] font-semibold text-slate-500">{isDepartmentView ? "Total departments" : "Total job titles"}</p>
+                    <p className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">{recordCount}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">Active and inactive records</p>
+                  </article>
+                  <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+                    <p className="text-[11px] font-semibold text-slate-500">Active {isDepartmentView ? "departments" : "job titles"}</p>
+                    <p className="mt-2 text-[24px] font-bold tracking-tight text-emerald-700">{isDepartmentView ? activeDepartments : activeJobs}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">Available for new assignments</p>
+                  </article>
+                </>
+              ) : (
+                <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+                  <p className="text-[11px] font-semibold text-slate-500">Available {isDepartmentView ? "departments" : "job titles"}</p>
+                  <p className="mt-2 text-[24px] font-bold tracking-tight text-emerald-700">{totalCount}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">Active records available to review</p>
+                </article>
+              )}
+              <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+                <p className="text-[11px] font-semibold text-slate-500">People assigned</p>
+                <p className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">{assignedPeople}</p>
+                <p className="mt-1 text-[11px] text-slate-500">Based on the employee preview</p>
+              </article>
+            </section>
+
+            {!canManage && <p className="text-[11px] text-slate-500">Read-only preview. Only active records are shown.</p>}
+
+            <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+              <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <h2 className="text-[14px] font-bold text-slate-900">{isDepartmentView ? "Department directory" : "Job catalog"}</h2>
+                  <p className="mt-1 text-[11px] text-slate-500">{isDepartmentView ? "Search by code, name, or description." : "Search by code, job title, department, or description."}</p>
+                </div>
+                <label className="relative block w-full lg:max-w-[320px]">
+                  <span className="sr-only">Search {isDepartmentView ? "departments" : "jobs"}</span>
+                  <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                  <input aria-label={`Search ${isDepartmentView ? "departments" : "jobs"}`} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${isDepartmentView ? "departments" : "jobs"}...`} className={`${inputClass} h-10 pl-10`}/>
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
+                {canManage ? (
+                  <div role="group" aria-label={`Filter ${isDepartmentView ? "departments" : "jobs"} by status`} className="flex w-fit rounded-[9px] border border-slate-200 p-1">
+                    {filterNames.map((filter) => (
+                      <button key={filter} type="button" aria-pressed={statusFilter === filter} onClick={() => setStatusFilter(filter)} className={`h-8 rounded-[6px] px-3 text-[11px] font-semibold transition ${statusFilter === filter ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
+                        {filter}<span className="ml-1.5 opacity-70">{counts[filter]}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : <p className="text-[11px] font-semibold text-slate-500">Active records only</p>}
+                <p className="text-[11px] text-slate-500">Showing <strong className="text-slate-800">{visibleCount}</strong> of {canManage && statusFilter !== "All" ? counts[statusFilter] : totalCount}</p>
+              </div>
+
+              <div className="overflow-x-auto">
+                {visibleCount > 0 ? (
+                  isDepartmentView ? (
+                    <table className="w-full min-w-[860px] text-left">
+                      <thead><tr className="h-11 bg-[#f8fafc] text-[10px] font-bold uppercase tracking-[.08em] text-slate-500"><th className="px-5">Department</th><th className="px-4">Description</th><th className="px-4">Employees</th><th className="px-4">Status</th><th className="px-4">Last activity</th>{canManage && <th className="px-5 text-right">Actions</th>}</tr></thead>
+                      <tbody>{visibleDepartments.map((department) => (
+                        <tr key={department.code} className={`min-h-[68px] border-t border-slate-100 text-[12px] ${department.status === "Inactive" ? "bg-slate-50/70" : "hover:bg-slate-50/50"}`}>
+                          <td className="px-5 py-3"><span className="block font-semibold text-slate-800">{department.name}</span><span className="mt-0.5 block text-[11px] text-slate-500">{department.code}</span></td>
+                          <td className="max-w-[260px] px-4 py-3 text-slate-600">{department.description || "No description"}</td>
+                          <td className="px-4 py-3 text-slate-700">{employeeAssignments.filter((assignment) => assignment.departmentCode === department.code).length}</td>
+                          <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${department.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{department.status}</span></td>
+                          <td className="px-4 py-3 text-[11px] text-slate-500">{department.stamp}</td>
+                          {canManage && <td className="px-5 py-3"><div className="flex items-center justify-end gap-1"><button type="button" aria-label={`Edit ${department.name}`} onClick={() => openForm("department", department)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{department.status === "Active" ? <button type="button" aria-label={`Deactivate ${department.name}`} onClick={() => setConfirmation({ kind: "department", record: department })} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${department.name}`} onClick={() => restoreDepartment(department)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</div></td>}
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  ) : (
+                    <table className="w-full min-w-[860px] text-left">
+                      <thead><tr className="h-11 bg-[#f8fafc] text-[10px] font-bold uppercase tracking-[.08em] text-slate-500"><th className="px-5">Job title</th><th className="px-4">Department</th><th className="px-4">Employees</th><th className="px-4">Status</th><th className="px-4">Last activity</th>{canManage && <th className="px-5 text-right">Actions</th>}</tr></thead>
+                      <tbody>{visibleJobs.map((job) => {
+                        const department = departments.find((item) => item.code === job.departmentCode);
+                        return (
+                          <tr key={job.code} className={`min-h-[68px] border-t border-slate-100 text-[12px] ${job.status === "Inactive" ? "bg-slate-50/70" : "hover:bg-slate-50/50"}`}>
+                            <td className="px-5 py-3"><span className="block font-semibold text-slate-800">{job.title}</span><span className="mt-0.5 block text-[11px] text-slate-500">{job.code}{job.description ? ` · ${job.description}` : ""}</span></td>
+                            <td className="px-4 py-3 text-slate-700">{department?.name ?? "Unassigned"}</td>
+                            <td className="px-4 py-3 text-slate-700">{employeeAssignments.filter((assignment) => assignment.jobCode === job.code).length}</td>
+                            <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${job.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{job.status}</span></td>
+                            <td className="px-4 py-3 text-[11px] text-slate-500">{job.stamp}</td>
+                            {canManage && <td className="px-5 py-3"><div className="flex items-center justify-end gap-1"><button type="button" aria-label={`Edit ${job.title}`} onClick={() => openForm("job", job)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{job.status === "Active" ? <button type="button" aria-label={`Deactivate ${job.title}`} onClick={() => setConfirmation({ kind: "job", record: job })} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${job.title}`} onClick={() => restoreJob(job)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</div></td>}
+                          </tr>
+                        );
+                      })}</tbody>
+                    </table>
+                  )
+                ) : (
+                  <div className="px-5 py-12 text-center">
+                    <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500" aria-hidden="true">{isDepartmentView ? "D" : "J"}</span>
+                    <p className="mt-3 text-[13px] font-semibold text-slate-800">{recordCount === 0 ? `No ${recordName} records yet` : !canManage && totalCount === 0 ? `No active ${recordName}s available` : `No ${recordName}s match your search`}</p>
+                    <p className="mt-1 text-[12px] text-slate-500">{recordCount === 0 ? `Add a ${recordName} to start building this directory.` : !canManage && totalCount === 0 ? `There are no active ${recordName} records available in this preview.` : "Try another search or status filter."}</p>
+                    <div className="mt-4 flex justify-center gap-2">
+                      {recordCount === 0 && canManage ? <button type="button" onClick={() => openForm(isDepartmentView ? "department" : "job")} className="h-9 rounded-[8px] bg-[#2563eb] px-3.5 text-[11px] font-bold text-white hover:bg-[#1d4ed8]">{isDepartmentView ? "Add first department" : "Add first job"}</button> : (query.trim() || (canManage && statusFilter !== "All")) ? <button type="button" onClick={() => { setQuery(""); setStatusFilter("All"); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Clear search and filters</button> : null}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500">Directory changes are preview-only and reset when you leave Human Resources or refresh. Job records intentionally exclude salary details.</div>
+            </section>
+          </>
+        )}
+      </div>
+
+      {form && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) closeForm(); }} onKeyDown={(event) => { if (event.key === "Escape") closeForm(); }}>
+          <form role="dialog" aria-modal="true" aria-labelledby="hr-form-title" onSubmit={saveRecord} className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+            <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
+              <div>
+                <p className="text-[9px] font-bold uppercase tracking-[.14em] text-[#0f766e]">{form.kind === "department" ? "Organization structure" : "Role catalog"}</p>
+                <h2 id="hr-form-title" className="mt-1 text-[18px] font-bold tracking-tight text-slate-900">{form.record ? `Edit ${form.kind}` : `Add ${form.kind}`}</h2>
+                <p className="mt-1 text-[12px] text-slate-500">Changes are kept in this preview only.</p>
+              </div>
+              <button type="button" aria-label={`Close ${form.kind} form`} onClick={closeForm} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100">×</button>
+            </header>
+            <div className="grid gap-4 px-5 py-5 sm:px-6">
+              {formError && <p role="alert" className="rounded-[8px] border border-rose-100 bg-rose-50 px-3 py-2.5 text-[12px] font-medium text-rose-700">{formError}</p>}
+              <label className="block text-[12px] font-semibold text-slate-700">
+                {form.kind === "department" ? "Department code" : "Job code"}
+                <input readOnly value={form.kind === "department" ? form.record?.code ?? nextCode(departments, "D") : form.record?.code ?? nextCode(jobs, "J")} className={`${inputClass} bg-slate-50`}/>
+                <span className="mt-1 block text-[11px] font-normal text-slate-500">Assigned automatically and cannot be changed.</span>
+              </label>
+              {form.kind === "department" ? (
+                <>
+                  <label className="block text-[12px] font-semibold text-slate-700">Department name
+                    <input key={form.record?.code ?? "new-department"} name="name" required autoFocus defaultValue={form.record?.name ?? ""} onChange={() => setFormError("")} placeholder="e.g. Customer Support" className={inputClass}/>
+                  </label>
+                  <label className="block text-[12px] font-semibold text-slate-700">Description <span className="font-normal text-slate-500">(optional)</span>
+                    <textarea name="description" rows={3} defaultValue={form.record?.description ?? ""} placeholder="Describe the department's purpose" className={`${inputClass} h-auto min-h-[88px] resize-y py-2.5`}/>
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label className="block text-[12px] font-semibold text-slate-700">Job title
+                    <input key={form.record?.code ?? "new-job"} name="title" required autoFocus defaultValue={form.record?.title ?? ""} onChange={() => setFormError("")} placeholder="e.g. Operations Coordinator" className={inputClass}/>
+                  </label>
+                  <label className="block text-[12px] font-semibold text-slate-700">Department
+                    <select name="departmentCode" required defaultValue={form.record?.departmentCode ?? ""} onChange={() => setFormError("")} className={inputClass}>
+                      <option value="" disabled>Select a department</option>
+                      {departments.filter((department) => department.status === "Active" || department.code === (form.kind === "job" ? form.record?.departmentCode : "")).map((department) => <option key={department.code} value={department.code}>{department.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-[12px] font-semibold text-slate-700">Description <span className="font-normal text-slate-500">(optional)</span>
+                    <textarea name="description" rows={3} defaultValue={form.record?.description ?? ""} placeholder="Describe the role's responsibilities" className={`${inputClass} h-auto min-h-[88px] resize-y py-2.5`}/>
+                  </label>
+                </>
+              )}
+            </div>
+            <footer className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
+              <button type="button" onClick={closeForm} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+              <button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[11px] font-bold text-white hover:bg-[#1d4ed8]">{form.record ? "Save changes" : `Create ${form.kind}`}</button>
+            </footer>
+          </form>
+        </div>
+      )}
+
+      {confirmation && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmation(null); }} onKeyDown={(event) => { if (event.key === "Escape") setConfirmation(null); }}>
+          <section role="alertdialog" aria-modal="true" aria-labelledby="hr-confirm-title" aria-describedby="hr-confirm-description" className="w-full max-w-[420px] rounded-[15px] border border-white/70 bg-white p-5 shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+            <p className="text-[9px] font-bold uppercase tracking-[.14em] text-rose-700">Confirm status change</p>
+            <h2 id="hr-confirm-title" className="mt-2 text-[18px] font-bold text-slate-900">Deactivate {confirmation.kind}?</h2>
+            <p id="hr-confirm-description" className="mt-2 text-[13px] leading-5 text-slate-600"><strong>{confirmation.kind === "department" ? confirmation.record.name : confirmation.record.title}</strong> will be marked inactive and retained in this preview. Existing employee and job references are not removed.</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setConfirmation(null)} className="h-9 rounded-[8px] border border-slate-200 px-3.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+              <button type="button" onClick={confirmDeactivation} className="h-9 rounded-[8px] bg-rose-600 px-3.5 text-[11px] font-bold text-white hover:bg-rose-700">Deactivate</button>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
