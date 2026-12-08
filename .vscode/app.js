@@ -83,10 +83,6 @@
       { email: 'manager@hope.com',    firstName: 'David', lastName: 'Kim', role: 'admin', status: 'active', perms: fullPerms() },
       { email: 'user@hope.com',       firstName: 'Alex', lastName: 'Rivera', role: 'user', status: 'active', perms: sampleUserPerms() },
     ];
-    const DEMO_ANY_PASSWORD_EMAILS = new Set([
-      'superadmin@hope.com', 'admin@hope.com', 'user@hope.com'
-    ]);
-
     let memoryUsers = null;
 
     function getUsers() {
@@ -126,59 +122,119 @@
       return can(mod + '.view');
     }
 
+    // ========== Supabase client ==========
+    // Sign-in uses Supabase Auth. Customers, products, and price history are
+    // read from and saved to Supabase; the other modules still use localStorage.
+    const REMEMBER_ME_KEY = 'hope_shop_remember_me';
+    let supabaseClient = null;
+    // Read before the Supabase client clears the link details from the URL.
+    let passwordRecoveryPending = location.hash.includes('type=recovery');
+
+    // Supabase keeps the session in localStorage when "Remember me" is ticked,
+    // otherwise in sessionStorage so it ends when the browser closes.
+    const authStorage = {
+      getItem: key => localStorage.getItem(key) ?? sessionStorage.getItem(key),
+      setItem: (key, value) => {
+        const remember = localStorage.getItem(REMEMBER_ME_KEY) === '1';
+        (remember ? localStorage : sessionStorage).setItem(key, value);
+        (remember ? sessionStorage : localStorage).removeItem(key);
+      },
+      removeItem: key => {
+        localStorage.removeItem(key);
+        sessionStorage.removeItem(key);
+      }
+    };
+
+    function getSupabase() {
+      if (supabaseClient) return supabaseClient;
+      const config = getSupabaseConfig();
+      if (!window.supabase || !window.supabase.createClient) {
+        throw new Error('Could not load the Supabase library. Check your internet connection and reload.');
+      }
+      if (!config.url || !config.key) {
+        throw new Error('Supabase is not configured. Add the project URL and publishable key to supabase-config.js.');
+      }
+      supabaseClient = window.supabase.createClient(config.url, config.key, {
+        auth: { storage: authStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+      });
+      return supabaseClient;
+    }
+
+    // Turns a Supabase/Postgres error into a message for the user.
+    function dbErrorMessage(error) {
+      if (!error) return 'Something went wrong.';
+      const message = error.message || String(error);
+      switch (error.code) {
+        case '23505': return 'A record with this code already exists (it may be inactive; restore it instead).';
+        case '23503': return 'This record is still referenced by other records.';
+        case '23514': return 'A value is not allowed: ' + message;
+        case '22001': return 'A value is too long for its field.';
+        case '42501': return 'You do not have permission for this action. Try signing in again.';
+        case 'PGRST301': return 'Your session has expired. Please sign in again.';
+        default: return message;
+      }
+    }
+
     // ========== Current user state ==========
     let currentUser = null;
-    const SESSION_KEY = 'hope_erp_session_v1';
 
-    function saveSession(email, rememberMe) {
-      const session = JSON.stringify({ email });
-      try {
-        localStorage.removeItem(SESSION_KEY);
-        sessionStorage.removeItem(SESSION_KEY);
-        (rememberMe ? localStorage : sessionStorage).setItem(SESSION_KEY, session);
-      } catch (err) {
-        console.warn('Session could not be persisted in this browser.', err);
-      }
+    // During development every signed-in account is treated as superadmin
+    // (team rule: default role for all signups in DEV is 'superadmin').
+    function userFromSupabase(user) {
+      const meta = user.user_metadata || {};
+      const firstName = meta.first_name || (user.email || 'User').split('@')[0];
+      const lastName = meta.last_name || '';
+      return {
+        id: user.id,
+        email: user.email,
+        name: (firstName + ' ' + lastName).trim(),
+        role: 'superadmin',
+        firstName
+      };
     }
 
-    function clearSession() {
-      try {
-        localStorage.removeItem(SESSION_KEY);
-        sessionStorage.removeItem(SESSION_KEY);
-      } catch (err) {
-        console.warn('Session storage could not be cleared.', err);
-      }
+    async function startSignedInSession(user) {
+      currentUser = userFromSupabase(user);
+      await loadShopData();
+      showDashboard();
     }
 
-    function restoreSession() {
+    async function restoreSession() {
+      let supabase;
       try {
-        const rawSession = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
-        if (!rawSession) return;
-        const { email } = JSON.parse(rawSession);
-        const user = email && findUser(email);
-        if (!user || (user.status || 'active') !== 'active') {
-          clearSession();
-          return;
+        supabase = getSupabase();
+      } catch (err) {
+        console.error(err);
+        return;
+      }
+
+      supabase.auth.onAuthStateChange((event, session) => {
+        if (event === 'PASSWORD_RECOVERY' && session) {
+          passwordRecoveryPending = true;
+          openSetPassword(session.user.email);
+        } else if (event === 'SIGNED_OUT' && currentUser) {
+          showLanding();
         }
-        currentUser = {
-          email: user.email,
-          name: (user.firstName + ' ' + (user.lastName || '')).trim(),
-          role: user.role,
-          firstName: user.firstName || 'User'
-        };
-        showDashboard();
+      });
+
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        // A password-recovery link opens the set-password form instead.
+        if (data.session && !passwordRecoveryPending) {
+          await startSignedInSession(data.session.user);
+        }
       } catch (err) {
-        clearSession();
+        console.error('Could not restore the Supabase session.', err);
+        currentUser = null;
       }
     }
 
     // ========== Modal Controls ==========
     function openModal(name) {
       if (name === 'reset') {
-        document.getElementById('resetDemoLink').hidden = true;
         document.getElementById('resetSuccess').classList.remove('show');
         document.getElementById('resetError').classList.remove('show');
-        activePasswordReset = null;
       }
       document.getElementById(name + 'Modal').classList.add('active');
       document.body.style.overflow = 'hidden';
@@ -220,230 +276,185 @@
       else { input.type = 'password'; btn.textContent = '👁'; }
     }
 
-    // ========== Auth handlers ==========
-    // This localStorage prototype is for UI development only; production auth
-    // and password recovery must be handled by Supabase Auth.
-    let activePasswordReset = null;
-
-    function bytesToBase64(bytes) {
-      return btoa(String.fromCharCode(...bytes));
+    // ========== Auth handlers (Supabase Auth) ==========
+    function showFormMessage(id, message) {
+      const el = document.getElementById(id);
+      el.textContent = message;
+      el.classList.add('show');
     }
 
-    function base64ToBytes(value) {
-      return Uint8Array.from(atob(value), char => char.charCodeAt(0));
+    function setButtonBusy(form, busy) {
+      const button = form && form.querySelector('button[type="submit"]');
+      if (button) button.disabled = busy;
     }
 
-    async function hashPassword(password, saltValue) {
-      if (!window.crypto || !window.crypto.subtle) {
-        throw new Error('Secure password hashing is unavailable. Open this demo on localhost or HTTPS.');
-      }
-      const salt = saltValue ? base64ToBytes(saltValue) : window.crypto.getRandomValues(new Uint8Array(16));
-      const keyMaterial = await window.crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-      const bits = await window.crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 120000, hash: 'SHA-256' }, keyMaterial, 256);
-      return { passwordSalt: bytesToBase64(salt), passwordHash: bytesToBase64(new Uint8Array(bits)) };
-    }
-
-    async function verifyPassword(user, password) {
-      if (DEMO_ANY_PASSWORD_EMAILS.has(user.email.toLowerCase())) return true;
-      if (!user.passwordHash || !user.passwordSalt) return false;
-      const candidate = await hashPassword(password, user.passwordSalt);
-      return candidate.passwordHash === user.passwordHash;
+    // Where Supabase email links (confirm, reset password) send people back.
+    function appReturnUrl() {
+      return location.origin + location.pathname;
     }
 
     async function handleLogin(e) {
       if (e) e.preventDefault();
+      const form = document.getElementById('loginForm');
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      document.getElementById('loginError').classList.remove('show');
+      document.getElementById('loginSuccess').classList.remove('show');
+
+      if (!email || !password) {
+        showFormMessage('loginError', 'Please fill in all fields.');
+        return;
+      }
+
+      setButtonBusy(form, true);
       try {
-        const email = document.getElementById('loginEmail').value.trim();
-        const password = document.getElementById('loginPassword').value;
-        const errorEl = document.getElementById('loginError');
-        const successEl = document.getElementById('loginSuccess');
-        errorEl.classList.remove('show');
-        successEl.classList.remove('show');
-
-        if (!email || !password) {
-          errorEl.textContent = 'Please fill in all fields.';
-          errorEl.classList.add('show');
+        const supabase = getSupabase();
+        localStorage.setItem(REMEMBER_ME_KEY, document.getElementById('rememberMe').checked ? '1' : '0');
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) {
+          const notConfirmed = /confirm/i.test(error.message);
+          showFormMessage('loginError', notConfirmed
+            ? 'Please confirm your email address first, using the link we sent you.'
+            : 'Email or password is incorrect.');
           return;
         }
-
-        const user = findUser(email);
-        if (!user || !(await verifyPassword(user, password))) {
-          errorEl.textContent = 'Email or password is incorrect.';
-          errorEl.classList.add('show');
-          return;
-        }
-
-        // Normalize legacy users missing status/perms
-        if (!user.status) user.status = 'active';
-        if (!user.perms) {
-          user.perms = (user.role === 'superadmin' || user.role === 'admin') ? fullPerms() : sampleUserPerms();
-          upsertUser(user);
-        }
-
-        if (user.status === 'blocked') {
-          errorEl.textContent = 'This account is blocked. Contact an administrator.';
-          errorEl.classList.add('show');
-          return;
-        }
-        if (user.status === 'pending') {
-          errorEl.textContent = 'This account is pending approval. Contact an administrator.';
-          errorEl.classList.add('show');
-          return;
-        }
-        if (user.status === 'disapproved') {
-          errorEl.textContent = 'This registration was not approved.';
-          errorEl.classList.add('show');
-          return;
-        }
-
-        currentUser = {
-          email: user.email,
-          name: (user.firstName + ' ' + (user.lastName || '')).trim(),
-          role: user.role,
-          firstName: user.firstName || 'User'
-        };
-        saveSession(user.email, document.getElementById('rememberMe').checked);
-
-        // Close ALL modals and show dashboard
-        ['login', 'register', 'reset', 'setPassword'].forEach(n => {
-          const m = document.getElementById(n + 'Modal');
-          if (m) m.classList.remove('active');
-        });
-        document.body.style.overflow = '';
-        showDashboard();
+        await startSignedInSession(data.user);
+        document.getElementById('loginForm').reset();
       } catch (err) {
         console.error('Login error:', err);
-        const errorEl = document.getElementById('loginError');
-        if (errorEl) {
-          errorEl.textContent = 'Login failed: ' + err.message;
-          errorEl.classList.add('show');
-        }
+        currentUser = null;
+        showFormMessage('loginError', 'Login failed: ' + dbErrorMessage(err));
+      } finally {
+        setButtonBusy(form, false);
       }
     }
 
     async function handleRegister(e) {
       if (e) e.preventDefault();
-      try {
-        const firstName = document.getElementById('regFirstName').value.trim();
-        const lastName = document.getElementById('regLastName').value.trim();
-        const email = document.getElementById('regEmail').value.trim();
-        const password = document.getElementById('regPassword').value;
-        const passwordConfirm = document.getElementById('regPasswordConfirm').value;
-        const errorEl = document.getElementById('registerError');
-        const successEl = document.getElementById('registerSuccess');
+      const form = document.getElementById('registerForm');
+      const firstName = document.getElementById('regFirstName').value.trim();
+      const lastName = document.getElementById('regLastName').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const password = document.getElementById('regPassword').value;
+      const passwordConfirm = document.getElementById('regPasswordConfirm').value;
+      document.getElementById('registerError').classList.remove('show');
+      document.getElementById('registerSuccess').classList.remove('show');
 
-        errorEl.classList.remove('show');
-        successEl.classList.remove('show');
-
-        if (!firstName || !lastName || !email || !password || !passwordConfirm) {
-          errorEl.textContent = 'Please fill in all fields.';
-          errorEl.classList.add('show');
-          return;
-        }
-        if (password.length < 8) {
-          errorEl.textContent = 'Password must be at least 8 characters.';
-          errorEl.classList.add('show');
-          return;
-        }
-        if (password !== passwordConfirm) {
-          errorEl.textContent = 'Passwords do not match.';
-          errorEl.classList.add('show');
-          return;
-        }
-
-        if (findUser(email)) {
-          errorEl.textContent = 'An account with this email already exists. Please sign in.';
-          errorEl.classList.add('show');
-          return;
-        }
-
-        const passwordCredentials = await hashPassword(password);
-        const newUser = { email, firstName, lastName, role: 'user', status: 'pending', perms: emptyPerms(), ...passwordCredentials };
-        upsertUser(newUser);
-
-        successEl.textContent = 'Registration submitted. An admin must approve your account before you can sign in.';
-        successEl.classList.add('show');
-        document.getElementById('registerForm').reset();
-      } catch (err) {
-        console.error('Register error:', err);
-        const errorEl = document.getElementById('registerError');
-        if (errorEl) {
-          errorEl.textContent = 'Registration failed: ' + err.message;
-          errorEl.classList.add('show');
-        }
-      }
-    }
-
-    function handleReset(e) {
-      e.preventDefault();
-      const email = document.getElementById('resetEmail').value.trim();
-      const errorEl = document.getElementById('resetError');
-      const successEl = document.getElementById('resetSuccess');
-
-      errorEl.classList.remove('show');
-      successEl.classList.remove('show');
-
-      if (!email) {
-        errorEl.textContent = 'Please enter your email address.';
-        errorEl.classList.add('show');
+      if (!firstName || !lastName || !email || !password || !passwordConfirm) {
+        showFormMessage('registerError', 'Please fill in all fields.');
         return;
       }
-      const user = findUser(email);
-      activePasswordReset = user ? { email: user.email, token: window.crypto.randomUUID() } : null;
-      successEl.textContent = 'If an account exists for this email, password reset instructions are available.';
-      successEl.classList.add('show');
-      document.getElementById('resetDemoLink').hidden = !activePasswordReset;
-      document.getElementById('resetForm').reset();
+      if (password.length < 8) {
+        showFormMessage('registerError', 'Password must be at least 8 characters.');
+        return;
+      }
+      if (password !== passwordConfirm) {
+        showFormMessage('registerError', 'Passwords do not match.');
+        return;
+      }
+
+      setButtonBusy(form, true);
+      try {
+        const { data, error } = await getSupabase().auth.signUp({
+          email,
+          password,
+          options: {
+            data: { first_name: firstName, last_name: lastName },
+            emailRedirectTo: appReturnUrl()
+          }
+        });
+        if (error) {
+          showFormMessage('registerError', 'Registration failed: ' + error.message);
+          return;
+        }
+        document.getElementById('registerForm').reset();
+        if (data.session) {
+          await startSignedInSession(data.user);
+          return;
+        }
+        showFormMessage('registerSuccess',
+          'Almost done! We sent a confirmation link to ' + email + '. Open it, then sign in.');
+      } catch (err) {
+        console.error('Register error:', err);
+        showFormMessage('registerError', 'Registration failed: ' + dbErrorMessage(err));
+      } finally {
+        setButtonBusy(form, false);
+      }
     }
 
-    function openSetPassword() {
-      if (!activePasswordReset) return;
-      document.getElementById('setPasswordEmail').value = activePasswordReset.email;
+    async function handleReset(e) {
+      e.preventDefault();
+      const form = document.getElementById('resetForm');
+      const email = document.getElementById('resetEmail').value.trim();
+      document.getElementById('resetError').classList.remove('show');
+      document.getElementById('resetSuccess').classList.remove('show');
+
+      if (!email) {
+        showFormMessage('resetError', 'Please enter your email address.');
+        return;
+      }
+
+      setButtonBusy(form, true);
+      try {
+        const { error } = await getSupabase().auth.resetPasswordForEmail(email, { redirectTo: appReturnUrl() });
+        if (error) {
+          showFormMessage('resetError', 'Could not send the reset email: ' + error.message);
+          return;
+        }
+        showFormMessage('resetSuccess', 'If an account exists for this email, a password reset link is on its way.');
+        document.getElementById('resetForm').reset();
+      } catch (err) {
+        showFormMessage('resetError', 'Could not send the reset email: ' + dbErrorMessage(err));
+      } finally {
+        setButtonBusy(form, false);
+      }
+    }
+
+    // Opened when someone follows the password-reset link from their email.
+    function openSetPassword(email) {
+      ['login', 'register', 'reset'].forEach(name => {
+        const el = document.getElementById(name + 'Modal');
+        if (el) el.classList.remove('active');
+      });
       document.getElementById('setPasswordForm').reset();
+      document.getElementById('setPasswordEmail').value = email || '';
       document.getElementById('setPasswordError').classList.remove('show');
-      switchModal('reset', 'setPassword');
+      openModal('setPassword');
     }
 
     async function handleSetPassword(e) {
       e.preventDefault();
-      const errorEl = document.getElementById('setPasswordError');
-      errorEl.classList.remove('show');
+      const form = document.getElementById('setPasswordForm');
+      document.getElementById('setPasswordError').classList.remove('show');
       const password = document.getElementById('newPassword').value;
       const confirmation = document.getElementById('newPasswordConfirm').value;
-      const email = document.getElementById('setPasswordEmail').value;
 
-      if (!activePasswordReset || activePasswordReset.email !== email) {
-        errorEl.textContent = 'This reset session has expired. Request a new password reset.';
-        errorEl.classList.add('show');
-        return;
-      }
       if (password.length < 8) {
-        errorEl.textContent = 'Password must be at least 8 characters.';
-        errorEl.classList.add('show');
+        showFormMessage('setPasswordError', 'Password must be at least 8 characters.');
         return;
       }
       if (password !== confirmation) {
-        errorEl.textContent = 'Passwords do not match.';
-        errorEl.classList.add('show');
+        showFormMessage('setPasswordError', 'Passwords do not match.');
         return;
       }
 
+      setButtonBusy(form, true);
       try {
-        const user = findUser(email);
-        if (!user) throw new Error('Account not found.');
-        Object.assign(user, await hashPassword(password));
-        upsertUser(user);
-        activePasswordReset = null;
+        const supabase = getSupabase();
+        const { data, error } = await supabase.auth.updateUser({ password });
+        if (error) {
+          showFormMessage('setPasswordError', /session/i.test(error.message)
+            ? 'This reset link has expired. Request a new password reset.'
+            : 'Unable to update password: ' + error.message);
+          return;
+        }
+        passwordRecoveryPending = false;
         closeModal('setPassword');
-        document.getElementById('loginEmail').value = email;
-        document.getElementById('loginPassword').value = '';
-        const loginSuccess = document.getElementById('loginSuccess');
-        loginSuccess.textContent = 'Password updated. Sign in with your new password.';
-        loginSuccess.classList.add('show');
-        openModal('login');
+        await startSignedInSession(data.user);
       } catch (err) {
-        errorEl.textContent = err.message || 'Unable to update password.';
-        errorEl.classList.add('show');
+        showFormMessage('setPasswordError', 'Unable to update password: ' + dbErrorMessage(err));
+      } finally {
+        setButtonBusy(form, false);
       }
     }
 
@@ -463,11 +474,22 @@
       updateUserInfo();
     }
 
-    function logout() {
+    function showLanding() {
       currentUser = null;
-      clearSession();
+      customerCache = [];
+      productCache = [];
+      priceCache = [];
       document.getElementById('dashboard').style.display = 'none';
       document.getElementById('landing').style.display = 'block';
+    }
+
+    async function logout() {
+      try {
+        await getSupabase().auth.signOut();
+      } catch (err) {
+        console.warn('Sign-out request failed; clearing the local session anyway.', err);
+      }
+      showLanding();
     }
 
     function updateUserInfo() {
@@ -567,38 +589,84 @@
       else renderModulePlaceholder(page);
     }
 
-    // ========== CUSTOMERS MODULE ==========
-    const DEFAULT_CUSTOMERS = [
-      { custNo: 'C-001', custName: 'Northstar Gaming Lounge', address: '123 Main St, Metro City', payterms: 'Net 30', isDeleted: false, stamp: 'CREATED system 2026-10-01 9:00 AM' },
-      { custNo: 'C-002', custName: 'PixelPoint Studio', address: '456 Oak Ave, Harbor Town', payterms: 'Net 45', isDeleted: false, stamp: 'CREATED system 2026-10-02 10:15 AM' },
-      { custNo: 'C-003', custName: 'Jordan Lee', address: '789 Pine Rd, Silicon Valley', payterms: 'COD', isDeleted: false, stamp: 'EDITED user1 2026-10-13 1:01 PM' },
-      { custNo: 'C-004', custName: 'ByteWorks IT Supply', address: '1 Raccoon City Blvd', payterms: 'Prepaid', isDeleted: true, stamp: 'DELETED user2 2026-10-13 1:01 PM' },
-      { custNo: 'C-005', custName: 'Maya Patel', address: '200 Park Avenue, New York', payterms: 'Net 15', isDeleted: false, stamp: 'EDITED user1 2026-10-13 1:01 PM' },
-    ];
+    // ========== SUPABASE DATA: CUSTOMER, PRODUCT, PRICEHIST ==========
+    // Rows are loaded once after sign-in and kept in memory, so the existing
+    // render code (and Sales/Reports, which read these lists) stays
+    // synchronous. Every save writes to Supabase first, then reloads.
+    // Database columns: customer(custno, custname, address, payterm),
+    // product(prodcode, description, unit), pricehist(prodcode, effdate,
+    // unitprice), each with is_deleted and stamp. Stamps are set by database
+    // triggers.
+    let customerCache = [];
+    let productCache = [];
+    let priceCache = [];
 
-    let memoryCustomers = null;
+    function customerFromRow(row) {
+      return {
+        custNo: row.custno,
+        custName: row.custname || '',
+        address: row.address || '',
+        payterms: row.payterm || '',
+        isDeleted: row.is_deleted,
+        stamp: row.stamp || ''
+      };
+    }
+
+    function productFromRow(row) {
+      return {
+        prodCode: row.prodcode,
+        description: row.description || '',
+        unit: row.unit || '',
+        isDeleted: row.is_deleted,
+        stamp: row.stamp || ''
+      };
+    }
+
+    function priceFromRow(row) {
+      return {
+        prodCode: row.prodcode,
+        effDate: row.effdate,
+        unitPrice: Number(row.unitprice),
+        isDeleted: row.is_deleted,
+        stamp: row.stamp || ''
+      };
+    }
+
+    async function loadShopData() {
+      const supabase = getSupabase();
+      const [customers, products, prices] = await Promise.all([
+        supabase.from('customer').select('custno, custname, address, payterm, is_deleted, stamp').order('custno'),
+        supabase.from('product').select('prodcode, description, unit, is_deleted, stamp').order('prodcode'),
+        supabase.from('pricehist').select('prodcode, effdate, unitprice, is_deleted, stamp').order('prodcode').order('effdate')
+      ]);
+      for (const result of [customers, products, prices]) {
+        if (result.error) throw result.error;
+      }
+      customerCache = customers.data.map(customerFromRow);
+      productCache = products.data.map(productFromRow);
+      priceCache = prices.data.map(priceFromRow);
+    }
+
+    // Runs a Supabase write, then reloads the data. Returns an error message,
+    // or null on success.
+    async function writeAndReload(write) {
+      try {
+        const { error } = await write(getSupabase());
+        if (error) return dbErrorMessage(error);
+        await loadShopData();
+        return null;
+      } catch (err) {
+        console.error('Supabase write failed:', err);
+        return dbErrorMessage(err);
+      }
+    }
+
+    // ========== CUSTOMERS MODULE ==========
     let customerFilter = 'active'; // 'active' | 'deleted' | 'all'
     let customerSearch = '';
 
     function getCustomers() {
-      try {
-        // v3 loads computer-shop sample customers while preserving user edits in this version.
-        const stored = localStorage.getItem('hope_erp_customers_v3');
-        if (stored) return JSON.parse(stored);
-        localStorage.setItem('hope_erp_customers_v3', JSON.stringify(DEFAULT_CUSTOMERS));
-        return [...DEFAULT_CUSTOMERS];
-      } catch (e) {
-        if (!memoryCustomers) memoryCustomers = [...DEFAULT_CUSTOMERS];
-        return memoryCustomers;
-      }
-    }
-
-    function saveCustomers(list) {
-      try {
-        localStorage.setItem('hope_erp_customers_v3', JSON.stringify(list));
-      } catch (e) {
-        memoryCustomers = list;
-      }
+      return customerCache;
     }
 
     function makeStamp(action) {
@@ -760,8 +828,9 @@
       document.body.style.overflow = '';
     }
 
-    function saveCustomer(e) {
+    async function saveCustomer(e) {
       e.preventDefault();
+      const form = document.getElementById('customerForm');
       const errorEl = document.getElementById('customerError');
       errorEl.classList.remove('show');
 
@@ -776,46 +845,38 @@
         errorEl.classList.add('show');
         return;
       }
-
-      const list = getCustomers();
-
-      if (editNo) {
-        // Update existing
-        const idx = list.findIndex(c => c.custNo === editNo);
-        if (idx < 0) return;
-        list[idx] = {
-          ...list[idx],
-          custName, address, payterms,
-          stamp: makeStamp('EDITED')
-        };
-      } else {
-        // Add new – check duplicate custNo
-        if (list.some(c => c.custNo.toLowerCase() === custNo.toLowerCase())) {
-          errorEl.textContent = 'Customer No. already exists.';
-          errorEl.classList.add('show');
-          return;
-        }
-        list.push({
-          custNo, custName, address, payterms,
-          isDeleted: false,
-          stamp: makeStamp('CREATED')
-        });
+      if (!editNo && getCustomers().some(c => c.custNo.toLowerCase() === custNo.toLowerCase())) {
+        errorEl.textContent = 'Customer No. already exists.';
+        errorEl.classList.add('show');
+        return;
       }
 
-      saveCustomers(list);
+      setButtonBusy(form, true);
+      const fields = { custname: custName, address, payterm: payterms };
+      const error = await writeAndReload(supabase => editNo
+        ? supabase.from('customer').update(fields).eq('custno', editNo)
+        : supabase.from('customer').insert({ custno: custNo, ...fields }));
+      setButtonBusy(form, false);
+
+      if (error) {
+        errorEl.textContent = error;
+        errorEl.classList.add('show');
+        return;
+      }
       closeCustomerModal();
+      renderCustomers();
+    }
+
+    async function setCustomerDeleted(custNo, isDeleted) {
+      const error = await writeAndReload(supabase =>
+        supabase.from('customer').update({ is_deleted: isDeleted }).eq('custno', custNo));
+      if (error) alert(error);
       renderCustomers();
     }
 
     function softDeleteCustomer(custNo) {
       if (!confirm('Mark this customer as inactive? It can be restored later by an Admin.')) return;
-      const list = getCustomers();
-      const idx = list.findIndex(c => c.custNo === custNo);
-      if (idx < 0) return;
-      list[idx].isDeleted = true;
-      list[idx].stamp = makeStamp('DELETED');
-      saveCustomers(list);
-      renderCustomers();
+      setCustomerDeleted(custNo, true);
     }
 
     function restoreCustomer(custNo) {
@@ -824,13 +885,7 @@
         alert('Only Superadmin or Admin can restore customers.');
         return;
       }
-      const list = getCustomers();
-      const idx = list.findIndex(c => c.custNo === custNo);
-      if (idx < 0) return;
-      list[idx].isDeleted = false;
-      list[idx].stamp = makeStamp('RESTORED');
-      saveCustomers(list);
-      renderCustomers();
+      setCustomerDeleted(custNo, false);
     }
 
     function renderDashboardHome() {
@@ -895,62 +950,18 @@
     }
 
     // ========== PRODUCTS MODULE (PRODUCT + PRICEHIST) ==========
-    const DEFAULT_PRODUCTS = [
-      { prodCode: 'P-001', description: 'Apex 16 Gaming Laptop', unit: 'unit', isDeleted: false, stamp: 'CREATED system 2026-10-01 9:00 AM' },
-      { prodCode: 'P-002', description: 'GeForce RTX 4070 Super Graphics Card', unit: 'unit', isDeleted: false, stamp: 'CREATED system 2026-10-02 10:00 AM' },
-      { prodCode: 'P-003', description: '1TB NVMe SSD', unit: 'unit', isDeleted: false, stamp: 'EDITED user1 2026-10-13 1:01 PM' },
-      { prodCode: 'P-004', description: 'Mechanical RGB Keyboard', unit: 'unit', isDeleted: true, stamp: 'DELETED user2 2026-10-13 1:01 PM' },
-      { prodCode: 'P-005', description: 'Wireless Gaming Mouse', unit: 'unit', isDeleted: false, stamp: 'CREATED system 2026-10-05 3:00 PM' },
-    ];
-
-    const DEFAULT_PRICES = [
-      { effDate: '2026-01-01', prodCode: 'P-001', unitPrice: 1249.99, isDeleted: false, stamp: 'CREATED system 2026-01-01 8:00 AM' },
-      { effDate: '2026-06-01', prodCode: 'P-001', unitPrice: 1199.99, isDeleted: false, stamp: 'CREATED system 2026-06-01 8:00 AM' },
-      { effDate: '2026-01-15', prodCode: 'P-002', unitPrice: 629.99, isDeleted: false, stamp: 'CREATED system 2026-01-15 9:00 AM' },
-      { effDate: '2026-03-01', prodCode: 'P-002', unitPrice: 599.99, isDeleted: false, stamp: 'EDITED user1 2026-10-13 1:01 PM' },
-      { effDate: '2026-02-01', prodCode: 'P-003', unitPrice: 99.99, isDeleted: false, stamp: 'CREATED system 2026-02-01 10:00 AM' },
-      { effDate: '2026-04-01', prodCode: 'P-004', unitPrice: 89.99, isDeleted: true, stamp: 'DELETED user2 2026-10-13 1:01 PM' },
-      { effDate: '2026-05-01', prodCode: 'P-005', unitPrice: 39.99, isDeleted: false, stamp: 'CREATED system 2026-05-01 11:00 AM' },
-      { effDate: '2026-09-01', prodCode: 'P-005', unitPrice: 34.99, isDeleted: false, stamp: 'CREATED system 2026-09-01 11:00 AM' },
-    ];
-
-    let memoryProducts = null;
-    let memoryPrices = null;
+    // Data comes from Supabase via productCache / priceCache (see loadShopData).
     let productFilter = 'active';
     let productSearch = '';
     let selectedProdCode = null;
     let priceFilter = 'active';
 
     function getProducts() {
-      try {
-        const stored = localStorage.getItem('hope_erp_products_v2');
-        if (stored) return JSON.parse(stored);
-        localStorage.setItem('hope_erp_products_v2', JSON.stringify(DEFAULT_PRODUCTS));
-        return [...DEFAULT_PRODUCTS];
-      } catch (e) {
-        if (!memoryProducts) memoryProducts = [...DEFAULT_PRODUCTS];
-        return memoryProducts;
-      }
-    }
-    function saveProducts(list) {
-      try { localStorage.setItem('hope_erp_products_v2', JSON.stringify(list)); }
-      catch (e) { memoryProducts = list; }
+      return productCache;
     }
 
     function getPrices() {
-      try {
-        const stored = localStorage.getItem('hope_erp_prices_v2');
-        if (stored) return JSON.parse(stored);
-        localStorage.setItem('hope_erp_prices_v2', JSON.stringify(DEFAULT_PRICES));
-        return [...DEFAULT_PRICES];
-      } catch (e) {
-        if (!memoryPrices) memoryPrices = [...DEFAULT_PRICES];
-        return memoryPrices;
-      }
-    }
-    function savePrices(list) {
-      try { localStorage.setItem('hope_erp_prices_v2', JSON.stringify(list)); }
-      catch (e) { memoryPrices = list; }
+      return priceCache;
     }
 
     function priceKey(p) { return p.prodCode + '|' + p.effDate; }
@@ -1183,8 +1194,9 @@
       document.getElementById('productModal').classList.remove('active');
       document.body.style.overflow = '';
     }
-    function saveProduct(e) {
+    async function saveProduct(e) {
       e.preventDefault();
+      const form = document.getElementById('productForm');
       const errorEl = document.getElementById('productError');
       errorEl.classList.remove('show');
       const editCode = document.getElementById('prodEditCode').value;
@@ -1196,43 +1208,42 @@
         errorEl.classList.add('show');
         return;
       }
-      const list = getProducts();
-      if (editCode) {
-        const idx = list.findIndex(p => p.prodCode === editCode);
-        if (idx < 0) return;
-        list[idx] = { ...list[idx], description, unit, stamp: makeStamp('EDITED') };
-      } else {
-        if (list.some(p => p.prodCode.toLowerCase() === prodCode.toLowerCase())) {
-          errorEl.textContent = 'Product Code already exists.';
-          errorEl.classList.add('show');
-          return;
-        }
-        list.push({ prodCode, description, unit, isDeleted: false, stamp: makeStamp('CREATED') });
+      if (!editCode && getProducts().some(p => p.prodCode.toLowerCase() === prodCode.toLowerCase())) {
+        errorEl.textContent = 'Product Code already exists.';
+        errorEl.classList.add('show');
+        return;
       }
-      saveProducts(list);
+
+      setButtonBusy(form, true);
+      const error = await writeAndReload(supabase => editCode
+        ? supabase.from('product').update({ description, unit }).eq('prodcode', editCode)
+        : supabase.from('product').insert({ prodcode: prodCode, description, unit }));
+      setButtonBusy(form, false);
+
+      if (error) {
+        errorEl.textContent = error;
+        errorEl.classList.add('show');
+        return;
+      }
       closeProductModal();
       renderProducts();
     }
+
+    async function setProductDeleted(code, isDeleted) {
+      const error = await writeAndReload(supabase =>
+        supabase.from('product').update({ is_deleted: isDeleted }).eq('prodcode', code));
+      if (error) alert(error);
+      else if (isDeleted && selectedProdCode === code) selectedProdCode = null;
+      renderProducts();
+    }
+
     function softDeleteProduct(code) {
       if (!confirm('Mark this product as inactive? Related prices stay in history.')) return;
-      const list = getProducts();
-      const idx = list.findIndex(p => p.prodCode === code);
-      if (idx < 0) return;
-      list[idx].isDeleted = true;
-      list[idx].stamp = makeStamp('DELETED');
-      saveProducts(list);
-      if (selectedProdCode === code) selectedProdCode = null;
-      renderProducts();
+      setProductDeleted(code, true);
     }
     function restoreProduct(code) {
       if (currentUser.role !== 'superadmin' && currentUser.role !== 'admin') return;
-      const list = getProducts();
-      const idx = list.findIndex(p => p.prodCode === code);
-      if (idx < 0) return;
-      list[idx].isDeleted = false;
-      list[idx].stamp = makeStamp('RESTORED');
-      saveProducts(list);
-      renderProducts();
+      setProductDeleted(code, false);
     }
 
     // --- Price History CRUD ---
@@ -1268,59 +1279,63 @@
       document.getElementById('priceModal').classList.remove('active');
       document.body.style.overflow = '';
     }
-    function savePrice(e) {
+    async function savePrice(e) {
       e.preventDefault();
+      const form = document.getElementById('priceForm');
       const errorEl = document.getElementById('priceError');
       errorEl.classList.remove('show');
       const editKey = document.getElementById('priceEditKey').value;
       const prodCode = document.getElementById('priceProdCode').value.trim();
       const effDate = document.getElementById('priceEffDate').value;
       const unitPrice = parseFloat(document.getElementById('priceUnitPrice').value);
-      if (!prodCode || !effDate || isNaN(unitPrice) || unitPrice < 0) {
-        errorEl.textContent = 'All fields are required. Price must be 0 or greater.';
+      if (!prodCode || !effDate || isNaN(unitPrice) || unitPrice <= 0) {
+        errorEl.textContent = 'All fields are required. Price must be greater than 0.';
         errorEl.classList.add('show');
         return;
       }
-      const list = getPrices();
-      if (editKey) {
-        const idx = list.findIndex(p => priceKey(p) === editKey);
-        if (idx < 0) return;
-        list[idx] = { ...list[idx], unitPrice, stamp: makeStamp('EDITED') };
-      } else {
-        if (list.some(p => p.prodCode === prodCode && p.effDate === effDate && !p.isDeleted)) {
-          errorEl.textContent = 'A price for this product and effective date already exists.';
+      if (!editKey) {
+        const existing = getPrices().find(p => p.prodCode === prodCode && p.effDate === effDate);
+        if (existing) {
+          errorEl.textContent = existing.isDeleted
+            ? 'An inactive price for this product and effective date already exists. Restore it instead.'
+            : 'A price for this product and effective date already exists.';
           errorEl.classList.add('show');
           return;
         }
-        list.push({ effDate, prodCode, unitPrice, isDeleted: false, stamp: makeStamp('CREATED') });
       }
-      savePrices(list);
+
+      setButtonBusy(form, true);
+      const error = await writeAndReload(supabase => editKey
+        ? supabase.from('pricehist').update({ unitprice: unitPrice }).eq('prodcode', prodCode).eq('effdate', effDate)
+        : supabase.from('pricehist').insert({ prodcode: prodCode, effdate: effDate, unitprice: unitPrice }));
+      setButtonBusy(form, false);
+
+      if (error) {
+        errorEl.textContent = error;
+        errorEl.classList.add('show');
+        return;
+      }
       closePriceModal();
       selectedProdCode = prodCode;
       renderPriceHistoryContent();
       renderProducts();
     }
-    function softDeletePrice(prodCode, effDate) {
-      if (!confirm('Mark this price entry as inactive?')) return;
-      const list = getPrices();
-      const idx = list.findIndex(p => p.prodCode === prodCode && p.effDate === effDate);
-      if (idx < 0) return;
-      list[idx].isDeleted = true;
-      list[idx].stamp = makeStamp('DELETED');
-      savePrices(list);
+
+    async function setPriceDeleted(prodCode, effDate, isDeleted) {
+      const error = await writeAndReload(supabase =>
+        supabase.from('pricehist').update({ is_deleted: isDeleted }).eq('prodcode', prodCode).eq('effdate', effDate));
+      if (error) alert(error);
       renderPriceHistoryContent();
       renderProducts();
     }
+
+    function softDeletePrice(prodCode, effDate) {
+      if (!confirm('Mark this price entry as inactive?')) return;
+      setPriceDeleted(prodCode, effDate, true);
+    }
     function restorePrice(prodCode, effDate) {
       if (currentUser.role !== 'superadmin' && currentUser.role !== 'admin') return;
-      const list = getPrices();
-      const idx = list.findIndex(p => p.prodCode === prodCode && p.effDate === effDate);
-      if (idx < 0) return;
-      list[idx].isDeleted = false;
-      list[idx].stamp = makeStamp('RESTORED');
-      savePrices(list);
-      renderPriceHistoryContent();
-      renderProducts();
+      setPriceDeleted(prodCode, effDate, false);
     }
 
     // Close product/price modals on Escape / overlay
@@ -2792,12 +2807,17 @@
     const SUPABASE_CONFIG_KEY = 'hope_shop_supabase_config_v1';
     let supabaseConnectionState = { type: 'idle', message: 'Not tested yet.' };
 
+    // A URL and key saved on the settings page override supabase-config.js
+    // in this browser. Changes take effect after the page reloads.
     function getSupabaseConfig() {
       try {
-        return JSON.parse(localStorage.getItem(SUPABASE_CONFIG_KEY) || '{"url":"","key":""}');
+        const saved = JSON.parse(localStorage.getItem(SUPABASE_CONFIG_KEY) || '{}');
+        if (saved.url && saved.key) return { url: saved.url, key: saved.key, source: 'browser' };
       } catch (error) {
-        return { url: '', key: '' };
+        // ignore bad saved settings and fall back to the file
       }
+      const fileConfig = window.KKG_SUPABASE || {};
+      return { url: fileConfig.url || '', key: fileConfig.publishableKey || '', source: 'file' };
     }
 
     function escapeHtml(value) {
@@ -2829,7 +2849,7 @@
           <div class="connection-card-header">
             <div>
               <h3 id="supabaseConnectionHeading">Project configuration</h3>
-              <p>Connection settings are stored in this browser only.</p>
+              <p>${config.source === 'browser' ? 'Using settings saved in this browser (they override supabase-config.js).' : 'Using supabase-config.js. Saving here overrides it in this browser only.'}</p>
             </div>
             <span id="supabaseConnectionStatus" class="connection-status status-${supabaseConnectionState.type}" role="status" aria-live="polite">${statusLabel}</span>
           </div>
@@ -2850,7 +2870,7 @@
             </div>
             <div id="supabaseConnectionResult" class="alert ${supabaseConnectionState.type === 'error' ? 'alert-error show' : supabaseConnectionState.type === 'success' ? 'alert-success show' : 'alert-info'} connection-result" role="status" aria-live="polite">${escapeHtml(statusMessage)}</div>
           </form>
-          <p class="connection-help"><strong>Prototype scope:</strong> Testing checks that Supabase's REST API endpoint responds. It does not migrate this app's localStorage data or configure database tables, authentication, or RLS policies.</p>
+          <p class="connection-help"><strong>Prototype scope:</strong> Testing checks that Supabase's REST API endpoint responds. Customers, products and price history are stored in Supabase; HR, Sales, Reports and User Management still use this browser's localStorage.</p>
         </section>
       `;
     }
@@ -2874,7 +2894,7 @@
       }
       try {
         localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify({ url: url.origin, key }));
-        supabaseConnectionState = { type: 'success', message: 'Configuration saved in this browser. Test the API connection to verify it.' };
+        supabaseConnectionState = { type: 'success', message: 'Configuration saved in this browser. Reload the page to use it, then test the API connection.' };
       } catch (error) {
         supabaseConnectionState = { type: 'error', message: 'Could not save configuration in browser storage.' };
       }
@@ -2892,8 +2912,8 @@
       supabaseConnectionState = { type: 'loading', message: 'Contacting the Supabase REST API…' };
       renderDatabaseSettings();
       try {
-        const endpoint = new URL('/rest/v1/role', config.url);
-        endpoint.searchParams.set('select', 'code');
+        const endpoint = new URL('/rest/v1/customer', config.url);
+        endpoint.searchParams.set('select', 'custno');
         endpoint.searchParams.set('limit', '0');
         const response = await fetch(endpoint, {
           method: 'GET',
@@ -2913,7 +2933,7 @@
             `Supabase table check returned HTTP ${response.status}.${responseMessage ? ` ${responseMessage}` : ''}`
           );
         }
-        supabaseConnectionState = { type: 'success', message: 'Supabase accepted the publishable key and responded to a zero-row query on public.role. This confirms API access to that table, not application data access.' };
+        supabaseConnectionState = { type: 'success', message: 'Supabase accepted the publishable key and responded to a zero-row query on public.customer. Data itself is only visible after signing in (Row Level Security).' };
       } catch (error) {
         supabaseConnectionState = {
           type: 'error',
@@ -2927,7 +2947,7 @@
 
     function clearSupabaseConfig() {
       localStorage.removeItem(SUPABASE_CONFIG_KEY);
-      supabaseConnectionState = { type: 'idle', message: 'Configuration cleared from this browser.' };
+      supabaseConnectionState = { type: 'idle', message: 'Browser settings cleared. supabase-config.js is used after the page reloads.' };
       renderDatabaseSettings();
     }
 
