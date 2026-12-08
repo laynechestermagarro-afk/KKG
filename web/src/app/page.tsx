@@ -23,6 +23,20 @@ type Customer = {
   stamp: string;
 };
 
+type Product = {
+  code: string;
+  description: string;
+  unit: string;
+  status: "Active" | "Inactive";
+};
+
+type PriceEntry = {
+  id: string;
+  productCode: string;
+  amount: number;
+  effectiveDate: string;
+};
+
 
 const navItems: { label: ModuleName; icon: string }[] = [
   { label: "Dashboard", icon: "grid" },
@@ -78,6 +92,15 @@ export default function Home() {
   const [customerDetails, setCustomerDetails] = useState<Customer | null>(null);
   const [customerNotice, setCustomerNotice] = useState("");
   const [isAddingCustomer, setIsAddingCustomer] = useState(false);
+  const [productQuery, setProductQuery] = useState("");
+  const [productTab, setProductTab] = useState<"Active" | "Inactive" | "All">("Active");
+  const [productModal, setProductModal] = useState<Product | null>(null);
+  const [isAddingProduct, setIsAddingProduct] = useState(false);
+  const [priceHistoryProduct, setPriceHistoryProduct] = useState<Product | null>(null);
+  const [priceForm, setPriceForm] = useState<{ productCode: string; entry: PriceEntry | null } | null>(null);
+  const [priceFormError, setPriceFormError] = useState("");
+  const [productNotice, setProductNotice] = useState("");
+  const [priceNotice, setPriceNotice] = useState("");
   const [hrTab, setHrTab] = useState("Employees");
   const [rightsModal, setRightsModal] = useState<string | null>(null);
   const [rightsModule, setRightsModule] = useState("Customer");
@@ -103,6 +126,19 @@ export default function Home() {
     { code: "C-003", name: "Soylent LLC", address: "789 Pine Rd, Silicon Valley", terms: "COD", status: "Active", stamp: "CREATED system 2026-10-01 9:00 AM" },
     { code: "C-004", name: "Initech", address: "200 Park Avenue, New York", terms: "Prepaid", status: "Inactive", stamp: "DEACTIVATED user2 2026-10-13 1:01 PM" },
   ]);
+  const [products, setProducts] = useState<Product[]>([
+    { code: "P-001", description: "Industrial Widget A", unit: "pcs", status: "Active" },
+    { code: "P-002", description: "Steel Bracket Heavy", unit: "pcs", status: "Active" },
+    { code: "P-003", description: "Lubricant 01 SL", unit: "can", status: "Active" },
+    { code: "P-004", description: "Copper Wire 2.5mm", unit: "meter", status: "Active" },
+  ]);
+  const [priceEntries, setPriceEntries] = useState<PriceEntry[]>([
+    { id: "price-001", productCode: "P-001", amount: 12.5, effectiveDate: "2026-01-01" },
+    { id: "price-002", productCode: "P-001", amount: 13.75, effectiveDate: "2026-09-01" },
+    { id: "price-003", productCode: "P-002", amount: 45, effectiveDate: "2026-02-01" },
+    { id: "price-004", productCode: "P-002", amount: 48.5, effectiveDate: "2026-10-01" },
+    { id: "price-005", productCode: "P-003", amount: 28, effectiveDate: "2026-03-15" },
+  ]);
 
   const visibleItems = role === "Superadmin"
     ? navItems
@@ -116,6 +152,11 @@ export default function Home() {
     const haystack = `${customer.code} ${customer.name} ${customer.address} ${customer.terms}`.toLowerCase();
     return haystack.includes(customerQuery.toLowerCase());
   }), [customers, customerQuery, customerTab, role]);
+  const visibleProducts = useMemo(() => products.filter((product) => {
+    if (role === "User" && product.status !== "Active") return false;
+    if (productTab !== "All" && role !== "User" && product.status !== productTab) return false;
+    return `${product.code} ${product.description} ${product.unit}`.toLowerCase().includes(productQuery.trim().toLowerCase());
+  }), [products, productQuery, productTab, role]);
   const activeRightsGroup = rightsCatalog.find((group) => group.module === rightsModule) ?? rightsCatalog[0];
   const activeUserRights = rightsModal ? rightsDraft : [];
   const visibleUsers = useMemo(
@@ -196,6 +237,70 @@ export default function Home() {
       ? { ...item, status: nextStatus, stamp: `${nextStatus === "Inactive" ? "DEACTIVATED" : "RESTORED"} admin ${new Date().toLocaleString()}` }
       : item));
     setCustomerNotice(`${customer.name} was ${nextStatus === "Inactive" ? "deactivated" : "restored"}.`);
+  }
+
+  function saveProduct(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const editingProduct = productModal;
+    const nextNumber = products.reduce((highest, product) => {
+      const number = Number(product.code.match(/\d+$/)?.[0] ?? 0);
+      return Math.max(highest, number);
+    }, 0) + 1;
+    const record: Product = {
+      code: editingProduct?.code ?? `P-${String(nextNumber).padStart(3, "0")}`,
+      description: String(form.get("description")).trim(),
+      unit: String(form.get("unit")).trim(),
+      status: editingProduct?.status ?? "Active",
+    };
+    setProducts((current) => editingProduct
+      ? current.map((product) => product.code === editingProduct.code ? record : product)
+      : [record, ...current]);
+    setProductModal(null);
+    setIsAddingProduct(false);
+    setProductNotice(`${record.code} ${editingProduct ? "was updated" : "was added"}.`);
+  }
+
+  function toggleProduct(product: Product) {
+    const nextStatus = product.status === "Active" ? "Inactive" : "Active";
+    setProducts((current) => current.map((item) => item.code === product.code ? { ...item, status: nextStatus } : item));
+    setProductNotice(`${product.description} was ${nextStatus === "Inactive" ? "deactivated" : "restored"}.`);
+  }
+
+  function savePrice(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!priceForm) return;
+    const form = new FormData(event.currentTarget);
+    const amount = Number(form.get("amount"));
+    const effectiveDate = String(form.get("effectiveDate"));
+    if (!Number.isFinite(amount) || amount <= 0 || !effectiveDate) {
+      setPriceFormError("Enter a price greater than zero and an effective date.");
+      return;
+    }
+    const duplicateDate = priceEntries.some((entry) =>
+      entry.productCode === priceForm.productCode
+      && entry.effectiveDate === effectiveDate
+      && entry.id !== priceForm.entry?.id,
+    );
+    if (duplicateDate) {
+      setPriceFormError("A price record already exists for that effective date.");
+      return;
+    }
+    const record: PriceEntry = {
+      id: priceForm.entry?.id ?? crypto.randomUUID(),
+      productCode: priceForm.productCode,
+      amount,
+      effectiveDate,
+    };
+    setPriceEntries((current) => [...current.filter((entry) => entry.id !== record.id), record]);
+    setPriceNotice(`Price effective ${effectiveDate} was ${priceForm.entry ? "updated" : "added"}.`);
+    setPriceForm(null);
+    setPriceFormError("");
+  }
+
+  function deletePrice(entry: PriceEntry) {
+    setPriceEntries((current) => current.filter((item) => item.id !== entry.id));
+    setPriceNotice(`Price effective ${entry.effectiveDate} was deleted.`);
   }
 
   const kpis = [
@@ -430,16 +535,181 @@ export default function Home() {
     );
   }
 
+  function renderProducts() {
+    const today = new Date().toISOString().slice(0, 10);
+    const formatPrice = (amount: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
+    const getCurrentPrice = (productCode: string) => priceEntries
+      .filter((entry) => entry.productCode === productCode && entry.effectiveDate <= today)
+      .sort((left, right) => right.effectiveDate.localeCompare(left.effectiveDate))[0];
+    const activeCount = products.filter((product) => product.status === "Active").length;
+    const inactiveCount = products.length - activeCount;
+    const missingPriceCount = products.filter((product) => product.status === "Active" && !getCurrentPrice(product.code)).length;
+    const counts = { Active: activeCount, Inactive: inactiveCount, All: products.length };
+    const selectedProduct = priceHistoryProduct
+      ? products.find((product) => product.code === priceHistoryProduct.code) ?? priceHistoryProduct
+      : null;
+    const selectedCurrentPrice = selectedProduct ? getCurrentPrice(selectedProduct.code) : undefined;
+    const selectedPriceEntries = selectedProduct
+      ? priceEntries.filter((entry) => entry.productCode === selectedProduct.code).sort((left, right) => right.effectiveDate.localeCompare(left.effectiveDate))
+      : [];
+    const dateLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+    return (
+      <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Catalog / product pricing</p>
+            <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Products</h1>
+            <p className="mt-1 text-[11px] text-slate-500">Manage product details and review prices by effective date.</p>
+          </div>
+          {role !== "User" && <button type="button" onClick={() => { setProductModal(null); setIsAddingProduct(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8]">
+            <span aria-hidden="true" className="text-base leading-none">+</span>Add product
+          </button>}
+        </section>
+
+        {productNotice && <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-[10px] border border-emerald-100 bg-emerald-50 px-4 py-3 text-[11px] text-emerald-800">
+          <span>{productNotice}</span>
+          <button type="button" aria-label="Dismiss product update" onClick={() => setProductNotice("")} className="flex h-7 w-7 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100">×</button>
+        </div>}
+
+        <section aria-label="Product summary" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {[
+            { label: role === "User" ? "Available products" : "Total products", value: role === "User" ? activeCount : products.length, helper: role === "User" ? "Active catalog items" : "All catalog records", color: "text-slate-900", icon: "box" },
+            { label: "Active", value: activeCount, helper: "Available for transactions", color: "text-emerald-700", icon: "shield" },
+            { label: "Needs a price", value: missingPriceCount, helper: "Active products without a current price", color: missingPriceCount ? "text-amber-700" : "text-slate-900", icon: "chart" },
+          ].map((stat) => <article key={stat.label} className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+            <div className="flex items-center justify-between"><span className="text-[9px] font-semibold text-slate-500">{stat.label}</span><span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-slate-50 text-slate-500"><Icon name={stat.icon} size={15}/></span></div>
+            <div className={`mt-2 text-[22px] font-bold tracking-tight ${stat.color}`}>{stat.value}</div><p className="mt-0.5 text-[8px] text-slate-400">{stat.helper}</p>
+          </article>)}
+        </section>
+
+        <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+          <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+            <div><h2 className="text-[12px] font-bold text-slate-900">Product catalog</h2><p className="mt-0.5 text-[9px] text-slate-400">Search by product code, description, or unit.</p></div>
+            <label className="relative block w-full lg:max-w-[300px]">
+              <span className="sr-only">Search products</span>
+              <svg aria-hidden="true" className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input aria-label="Search products" value={productQuery} onChange={(event) => setProductQuery(event.target.value)} placeholder="Search products..." className="h-10 w-full rounded-[9px] border border-slate-200 bg-white pl-9 pr-3 text-[12px] text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-2.5">
+            {role !== "User" ? <div role="group" aria-label="Filter products by status" className="flex w-fit rounded-[9px] border border-slate-200 p-1">
+              {(["Active", "Inactive", "All"] as const).map((tab) => <button key={tab} type="button" aria-pressed={productTab === tab} onClick={() => setProductTab(tab)} className={`h-8 rounded-[6px] px-3 text-[9px] font-bold transition ${productTab === tab ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>{tab}<span className="ml-1.5 opacity-70">{counts[tab]}</span></button>)}
+            </div> : <p className="text-[9px] font-semibold text-slate-500">Active product records</p>}
+            <p className="text-[9px] text-slate-400">Showing <strong className="text-slate-700">{visibleProducts.length}</strong> of {role === "User" ? activeCount : productTab === "All" ? products.length : counts[productTab]}</p>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left">
+              <thead><tr className="h-10 bg-[#f8fafc] text-[8px] font-bold uppercase tracking-[.1em] text-slate-400"><th className="pl-5">Product</th><th className="px-3">Unit</th><th className="px-3">Current price</th>{role !== "User" && <th className="px-3">Status</th>}<th className="px-5 text-right">Actions</th></tr></thead>
+              <tbody>{visibleProducts.map((product) => {
+                const currentPrice = getCurrentPrice(product.code);
+                return <tr key={product.code} className={`h-[68px] border-t border-slate-100 text-[10px] transition hover:bg-slate-50/60 ${product.status === "Inactive" ? "bg-slate-50/60" : ""}`}>
+                  <td className="pl-5"><div className="flex items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-violet-50 text-violet-700"><Icon name="box" size={16}/></span><span><span className="block font-bold text-slate-800">{product.description}</span><span className="mt-0.5 block text-[9px] text-slate-400">{product.code}</span></span></div></td>
+                  <td className="px-3"><span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-semibold text-slate-600">{product.unit}</span></td>
+                  <td className="px-3"><span className={`block font-bold ${currentPrice ? "text-slate-800" : "text-amber-700"}`}>{currentPrice ? formatPrice(currentPrice.amount) : "No price"}</span><span className="mt-0.5 block text-[8px] text-slate-400">{currentPrice ? `Since ${dateLabel(currentPrice.effectiveDate)}` : "Add an effective price"}</span></td>
+                  {role !== "User" && <td className="px-3"><StatusBadge status={product.status}/></td>}
+                  <td className="px-5"><div className="flex items-center justify-end gap-1">
+                    <button type="button" aria-label={`Price history for ${product.description}`} onClick={() => { setPriceNotice(""); setPriceHistoryProduct(product); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Price history</button>
+                    {role !== "User" && <>
+                      <button type="button" aria-label={`Edit ${product.description}`} onClick={() => setProductModal(product)} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>
+                      <button type="button" aria-label={`${product.status === "Active" ? "Deactivate" : "Restore"} ${product.description}`} onClick={() => toggleProduct(product)} className={`rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${product.status === "Active" ? "text-rose-600 hover:bg-rose-50" : "text-emerald-700 hover:bg-emerald-50"}`}>{product.status === "Active" ? "Deactivate" : "Restore"}</button>
+                    </>}
+                  </div></td>
+                </tr>;
+              })}</tbody>
+            </table>
+            {visibleProducts.length === 0 && <div className="px-5 py-12 text-center"><div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400"><Icon name="box" size={17}/></div><p className="mt-3 text-[10px] font-semibold text-slate-700">No products match your filters</p><p className="mt-1 text-[9px] text-slate-400">Try another status or search term.</p></div>}
+          </div>
+          <div className="border-t border-slate-100 px-5 py-3 text-[8px] text-slate-400">Product and price changes are saved in this preview only and reset on refresh.</div>
+        </section>
+
+        {(productModal || isAddingProduct) && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) { setProductModal(null); setIsAddingProduct(false); } }} onKeyDown={(event) => { if (event.key === "Escape") { setProductModal(null); setIsAddingProduct(false); } }}>
+          <form key={productModal?.code ?? "new-product"} role="dialog" aria-modal="true" aria-labelledby="product-form-title" onSubmit={saveProduct} className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+            <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 sm:px-6"><div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">{productModal ? "Update catalog record" : "New catalog record"}</p><h2 id="product-form-title" className="mt-1 text-[16px] font-bold tracking-tight text-slate-900">{productModal ? "Edit product" : "Add product"}</h2><p className="mt-1 text-[9px] text-slate-500">Keep product descriptions and units consistent across the catalog.</p></div><button type="button" aria-label="Close product form" onClick={() => { setProductModal(null); setIsAddingProduct(false); }} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button></header>
+            <div className="grid gap-4 px-5 py-5 sm:px-6">
+              <label className="text-[10px] font-semibold text-slate-700">Product code
+                <input readOnly value={productModal?.code ?? `P-${String(products.reduce((highest, product) => Math.max(highest, Number(product.code.match(/\d+$/)?.[0] ?? 0)), 0) + 1).padStart(3, "0")}`} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[11px] text-slate-600 outline-none"/>
+                <span className="mt-1 block text-[8px] font-normal text-slate-400">Assigned automatically and cannot be changed.</span>
+              </label>
+              <label className="text-[10px] font-semibold text-slate-700">Product description
+                <input name="description" required autoFocus defaultValue={productModal?.description ?? ""} placeholder="Enter product description" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+              </label>
+              <label className="text-[10px] font-semibold text-slate-700">Unit of measure
+                <input name="unit" required defaultValue={productModal?.unit ?? ""} placeholder="e.g. pcs, kg, meter" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+              </label>
+            </div>
+            <footer className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6"><p className="text-[8px] text-slate-400">Current price is managed in Price history.</p><div className="flex gap-2"><button type="button" onClick={() => { setProductModal(null); setIsAddingProduct(false); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button><button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[9px] font-bold text-white transition hover:bg-[#1d4ed8]">{productModal ? "Save changes" : "Create product"}</button></div></footer>
+          </form>
+        </div>}
+
+        {selectedProduct && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setPriceHistoryProduct(null); }} onKeyDown={(event) => { if (event.key === "Escape" && !priceForm) setPriceHistoryProduct(null); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="price-history-title" className="max-h-[92vh] w-full max-w-[850px] overflow-hidden rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+            <header className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+              <div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Product pricing / {selectedProduct.code}</p><h2 id="price-history-title" className="mt-1 text-[16px] font-bold tracking-tight text-slate-900">Price history</h2><p className="mt-1 text-[10px] text-slate-500">{selectedProduct.description} <span className="mx-1 text-slate-300">·</span> Unit: {selectedProduct.unit}</p></div>
+              <div className="flex items-center gap-2"><button type="button" aria-label="Add price" disabled={role === "User"} onClick={() => { setPriceNotice(""); setPriceFormError(""); setPriceForm({ productCode: selectedProduct.code, entry: null }); }} className="inline-flex h-9 items-center gap-1.5 rounded-[9px] bg-[#2563eb] px-3 text-[9px] font-bold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50"><span aria-hidden="true" className="text-base leading-none">+</span>Add price</button><button type="button" aria-label="Close price history" onClick={() => setPriceHistoryProduct(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button></div>
+            </header>
+            <div className="max-h-[calc(92vh-150px)] overflow-y-auto p-5 sm:p-6">
+              {priceNotice && <div role="status" aria-live="polite" className="mb-4 flex items-center justify-between gap-3 rounded-[9px] border border-blue-100 bg-blue-50 px-3 py-2.5 text-[9px] text-blue-800"><span>{priceNotice}</span><button type="button" aria-label="Dismiss price update" onClick={() => setPriceNotice("")} className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-blue-100">×</button></div>}
+              <section aria-label="Current product price" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <article className="rounded-[10px] border border-slate-200 bg-slate-50/70 p-3.5"><p className="text-[8px] font-semibold uppercase tracking-wide text-slate-400">Current price</p><p className="mt-1.5 text-[18px] font-bold tracking-tight text-slate-900">{selectedCurrentPrice ? formatPrice(selectedCurrentPrice.amount) : "Not set"}</p></article>
+                <article className="rounded-[10px] border border-slate-200 bg-slate-50/70 p-3.5"><p className="text-[8px] font-semibold uppercase tracking-wide text-slate-400">Effective since</p><p className="mt-2 text-[11px] font-semibold text-slate-800">{selectedCurrentPrice ? dateLabel(selectedCurrentPrice.effectiveDate) : "No effective price"}</p></article>
+                <article className="rounded-[10px] border border-slate-200 bg-slate-50/70 p-3.5"><p className="text-[8px] font-semibold uppercase tracking-wide text-slate-400">Price records</p><p className="mt-2 text-[11px] font-semibold text-slate-800">{selectedPriceEntries.length} total</p></article>
+              </section>
+              <div className="mt-5 overflow-hidden rounded-[11px] border border-slate-200">
+                <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-[10px] font-bold text-slate-800">Price timeline</h3><p className="mt-0.5 text-[8px] text-slate-400">The latest price effective today or earlier is used as the current price.</p></div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[600px] text-left">
+                    <thead><tr className="h-9 bg-[#f8fafc] text-[8px] font-bold uppercase tracking-[.1em] text-slate-400"><th className="pl-4">Effective date</th><th className="px-3">Price (USD)</th><th className="px-3">Record status</th><th className="px-4 text-right">Actions</th></tr></thead>
+                    <tbody>{selectedPriceEntries.map((entry) => {
+                      const status = entry.effectiveDate > today ? "Scheduled" : entry.id === selectedCurrentPrice?.id ? "Current" : "Historical";
+                      const statusClass = status === "Current" ? "bg-emerald-50 text-emerald-700" : status === "Scheduled" ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-600";
+                      return <tr key={entry.id} className="h-[54px] border-t border-slate-100 text-[9px]">
+                        <td className="pl-4 font-semibold text-slate-700">{dateLabel(entry.effectiveDate)}</td>
+                        <td className="px-3 font-bold text-slate-900">{formatPrice(entry.amount)}</td>
+                        <td className="px-3"><span className={`inline-flex rounded-full px-2 py-1 text-[8px] font-bold ${statusClass}`}>{status}</span></td>
+                        <td className="px-4"><div className="flex justify-end gap-1"><button type="button" aria-label={`Edit price effective ${entry.effectiveDate}`} disabled={role === "User"} onClick={() => { setPriceFormError(""); setPriceForm({ productCode: entry.productCode, entry }); }} className="rounded-[7px] px-2.5 py-1.5 text-[8px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 disabled:hidden">Edit</button><button type="button" aria-label={`Delete price effective ${entry.effectiveDate}`} disabled={role === "User"} onClick={() => deletePrice(entry)} className="rounded-[7px] px-2.5 py-1.5 text-[8px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:hidden">Delete</button></div></td>
+                      </tr>;
+                    })}</tbody>
+                  </table>
+                  {selectedPriceEntries.length === 0 && <div className="px-4 py-10 text-center"><p className="text-[10px] font-semibold text-slate-700">No price history yet</p><p className="mt-1 text-[9px] text-slate-400">Add a price with its effective date to establish the current price.</p></div>}
+                </div>
+              </div>
+              <p className="mt-3 text-[8px] leading-4 text-slate-400">Price records are preview-only. Deletion is immediate in this prototype; confirmation will be addressed in the later Sprint 2 empty/error/confirmation states.</p>
+            </div>
+          </section>
+        </div>}
+
+        {priceForm && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) { setPriceForm(null); setPriceFormError(""); } }} onKeyDown={(event) => { if (event.key === "Escape") { setPriceForm(null); setPriceFormError(""); } }}>
+          <form key={priceForm.entry?.id ?? `${priceForm.productCode}-new-price`} role="dialog" aria-modal="true" aria-labelledby="price-form-title" onSubmit={savePrice} className="w-full max-w-[430px] overflow-hidden rounded-[15px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.32)]">
+            <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4"><div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">{priceForm.entry ? "Revise product price" : "New effective price"}</p><h2 id="price-form-title" className="mt-1 text-[15px] font-bold text-slate-900">{priceForm.entry ? "Edit price" : "Add price"}</h2><p className="mt-1 text-[9px] text-slate-500">{selectedProduct?.description}</p></div><button type="button" aria-label="Close price form" onClick={() => { setPriceForm(null); setPriceFormError(""); }} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100">×</button></header>
+            <div className="space-y-4 px-5 py-5">
+              {priceFormError && <p role="alert" className="rounded-[8px] border border-rose-100 bg-rose-50 px-3 py-2 text-[9px] font-medium text-rose-700">{priceFormError}</p>}
+              <label className="block text-[10px] font-semibold text-slate-700">Price (USD)
+                <div className="mt-1.5 flex h-10 items-center rounded-[8px] border border-slate-200 px-3 focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-100/70"><span className="text-[11px] text-slate-400">$</span><input name="amount" type="number" min="0.01" step="0.01" required defaultValue={priceForm.entry?.amount ?? ""} onChange={() => setPriceFormError("")} placeholder="0.00" className="h-full w-full border-0 bg-transparent pl-2 text-[12px] text-slate-800 outline-none"/></div>
+              </label>
+              <label className="block text-[10px] font-semibold text-slate-700">Effective date
+                <input name="effectiveDate" type="date" required defaultValue={priceForm.entry?.effectiveDate ?? today} onChange={() => setPriceFormError("")} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                <span className="mt-1 block text-[8px] font-normal text-slate-400">This date determines when the price becomes current.</span>
+              </label>
+            </div>
+            <footer className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3"><button type="button" onClick={() => { setPriceForm(null); setPriceFormError(""); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Cancel</button><button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">{priceForm.entry ? "Save changes" : "Add price"}</button></footer>
+          </form>
+        </div>}
+      </div>
+    );
+  }
+
   function renderSimpleModule() {
-    const content: Record<Exclude<ModuleName, "Dashboard" | "Customers">, { title: string; columns: string[]; rows: string[][] }> = {
-      "Products": { title: "Product Management", columns: ["Product Code","Description","Unit","Current Price","Actions"], rows: [["P-001","Industrial Widget A","pcs","$13.75","Prices  Edit  Delete"],["P-002","Steel Bracket Heavy","pcs","$48.50","Prices  Edit  Delete"],["P-003","Lubricant 01 SL","can","$28.00","Prices  Edit  Delete"],["P-004","Copper Wire 2.5mm","meter","—","Prices  Edit  Delete"]] },
+    const content: Record<Exclude<ModuleName, "Dashboard" | "Customers" | "Products">, { title: string; columns: string[]; rows: string[][] }> = {
       "Human Resources": { title: "Human Resources", columns: ["Employee","Department","Job","Status","Actions"], rows: [["E-001 · Juan Reyes","Engineering","Software Engineer","Active","History  Edit"],["E-002 · Maria Santos","Sales","Sales Executive","Active","History  Edit"],["E-003 · Lea Cruz","Finance","Accountant","Active","History  Edit"]] },
       "Sales": { title: "Sales Management", columns: ["Transaction","Customer","Sales Date","Employee","Total","Actions"], rows: [["T-001","Acme Corporation","2026-10-01","Juan Reyes","$234.50","Details  Edit"],["T-002","Globex Industries","2026-10-02","Maria Santos","$510.00","Details  Edit"],["T-003","Soylent LLC","2026-10-03","Juan Reyes","$140.00","Details  Edit"]] },
       "Reports": { title: "Reports", columns: ["Report","Description","Action"], rows: [["Top Customers","Who buys the most?","Print  Save PDF"],["Product Master List","Products and current prices","Print  Save PDF"],["Top Products","Top products by sales amount","Print  Save PDF"],["Active Employees","Employees currently working","Print  Save PDF"]] },
       "User Management": { title: "User Management", columns: ["Name","Email","Role","Status","Actions"], rows: [["Alex Rivera","alex@hope.local","User","Active","Block  Rights  Edit"],["Lisa Park","lisa@hope.local","Admin","Active","—"],["Juan Reyes","juan@hope.local","User","Blocked","Unblock  Rights  Edit"]] },
       "System Settings": { title: "System Settings", columns: ["Setting","Value","Action"], rows: [["Organization","Hope, Inc.","Edit"],["Currency","USD","Edit"],["Audit Logging","Enabled","Edit"]] },
     };
-    const page = content[activeModule as Exclude<ModuleName, "Dashboard" | "Customers">];
+    const page = content[activeModule as Exclude<ModuleName, "Dashboard" | "Customers" | "Products">];
 
     if (activeModule === "User Management") {
       const selectedUser = managedUsers.find((user) => user.email === rightsModal);
@@ -615,7 +885,7 @@ export default function Home() {
             <button type="button" title="Sign out" aria-label="Sign out" onClick={() => { localStorage.removeItem("hope_session"); router.push("/login"); }} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#dbeafe] text-[11px] font-bold text-[#1d4ed8] ring-4 ring-[#f6f8fb]">AR</button>
           </div>
         </header>
-        {activeModule === "Dashboard" ? renderDashboard() : activeModule === "Customers" ? renderCustomers() : renderSimpleModule()}
+        {activeModule === "Dashboard" ? renderDashboard() : activeModule === "Customers" ? renderCustomers() : activeModule === "Products" ? renderProducts() : renderSimpleModule()}
       </section>
     </main>
   );

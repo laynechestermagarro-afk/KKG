@@ -9,6 +9,7 @@ This handoff covers the current high-fidelity UI for:
 - Password recovery: `/forgot-password` and `/set-password`
 - Main dashboard: `/`
 - Customer directory and customer profile: select **Customers** in the application navigation
+- Product catalog and price history: select **Products** in the application navigation
 - User management: select **User Management** in the application navigation
 - Rights editor: select **Manage rights** for an eligible account
 
@@ -70,6 +71,14 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 - Deactivate moves a record to Inactive; Restore returns it to Active. These are demo-state changes and are lost on refresh.
 - Customer confirmation, empty, and error states remain part of the later Sprint 2 UIX task.
 
+### Products and price history
+
+- The catalog summarizes total, active, and active products without a current price. Search matches product code, description, and unit; status filters switch between Active, Inactive, and All.
+- Product profiles use the existing fields: product code, description, unit, status, and price records. Product codes are assigned automatically; editing preserves an inactive product's status.
+- The **Price history** action opens a product-specific timeline. Each record has a USD amount and effective date; the latest date on or before today is the current price, and future-dated prices are marked Scheduled.
+- Add/Edit price rejects non-positive amounts and duplicate effective dates for the same product. Delete removes a record in the local preview; confirmation is part of the later Sprint 2 UIX states.
+- User preview can inspect active catalog entries and price history but cannot add or change records. Product and price changes live in React page state and reset on refresh.
+
 ### User management
 
 - Summary cards and status counts reflect only accounts visible to the selected role.
@@ -101,8 +110,8 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 
 The screens are UI prototypes, not an authorization boundary:
 
-- Dashboard metrics, order rows, users, and rights are demo fixtures.
-- User approval/blocking and rights updates live in React page state and are lost on refresh.
+- Dashboard metrics, order rows, users, rights, products, and price history are demo fixtures.
+- User approval/blocking, rights updates, and product/customer/price changes live in React page state and are lost on refresh.
 - The role selector is a visual/demo control; it is not proof of identity or authorization.
 - Login and registration call Supabase Auth only when the public Supabase URL and publishable key are configured. The user-management and rights controls are not yet wired to database writes.
 
@@ -122,9 +131,11 @@ Before production use:
 - Verify the four auth routes render at desktop and mobile widths; show/hide password controls work.
 - Verify dashboard actions open the correct module and the main navigation returns to Dashboard.
 - Search/filter customers; open a profile; add and edit a customer; verify editing an inactive customer preserves its status and that Deactivate/Restore updates the directory.
+- Search/filter products; add and edit a product; verify Deactivate/Restore and read-only User preview behavior.
+- Open product price history; add, edit, and delete an effective-dated price; verify current price uses the latest effective date on or before today and future dates remain Scheduled.
 - Search and each user status filter update the directory and counts.
 - Approve, block, and unblock update the demo row state.
 - In the rights editor, toggle one right, switch modules, and confirm the draft remains; save and reopen to confirm it persists for the page session.
 - Cancel and backdrop-close after changing a right; reopen and confirm the unsaved draft was discarded.
-- Test the modal at phone width, keyboard navigation, and empty search results.
+- Test dialogs at phone width, keyboard navigation, and empty search results.
 - Verify registration success feedback, preview-mode disclosures, and the notification empty state.
