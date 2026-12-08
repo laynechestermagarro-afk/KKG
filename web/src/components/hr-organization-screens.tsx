@@ -115,6 +115,20 @@ function employeeInitials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
 }
 
+function DirectoryEmptyIcon({ kind }: { kind: "employee" | "job" | "department" }) {
+  return (
+    <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      {kind === "employee" ? (
+        <><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></>
+      ) : kind === "job" ? (
+        <><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18m-11 0v2h4v-2"/></>
+      ) : (
+        <><path d="M3 21h18M5 21V5l7-3 7 3v16M9 8h1m4 0h1m-6 4h1m4 0h1m-6 4h1m4 0h1"/></>
+      )}
+    </svg>
+  );
+}
+
 function localDateString() {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -150,15 +164,15 @@ function JobHistoryTimeline({
 
   if (!canView) {
     return (
-      <section aria-labelledby="job-history-title" className="rounded-[14px] border border-slate-200 bg-white p-5 shadow-[0_3px_12px_rgba(15,23,42,.025)] sm:p-6">
+      <section aria-labelledby="job-history-title" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,.04)] sm:p-6">
         <div className="flex items-start gap-3">
           <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700">
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>
           </span>
           <div>
-            <h3 id="job-history-title" className="text-[13px] font-bold text-slate-900">Job history restricted</h3>
-            <p className="mt-1 text-[12px] leading-5 text-slate-600">Your account does not have the <strong>View Job History</strong> permission. Ask an administrator to grant access.</p>
-            <p className="mt-2 text-[11px] text-slate-500">History details and compensation are hidden.</p>
+            <h3 id="job-history-title" className="text-[15px] font-bold text-slate-900">Job history restricted</h3>
+            <p className="mt-1 text-[13px] leading-5 text-slate-600">Your account does not have the <strong>View Job History</strong> permission. Ask an administrator to grant access.</p>
+            <p className="mt-2 text-[12px] text-slate-500">History details and compensation are hidden.</p>
           </div>
         </div>
       </section>
@@ -166,16 +180,16 @@ function JobHistoryTimeline({
   }
 
   return (
-    <section aria-labelledby="job-history-title" className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-      <header className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+    <section aria-labelledby="job-history-title" className="overflow-hidden rounded-2xl border border-[#e7eaf0] bg-white shadow-[0_8px_24px_rgba(15,23,42,.04)]">
+      <header className="flex flex-col gap-2 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
-          <h3 id="job-history-title" className="text-[14px] font-bold text-slate-900">Job history</h3>
-          <p className="mt-1 text-[11px] text-slate-500">Effective-dated roles and compensation for {employee.name}.</p>
+          <h3 id="job-history-title" className="text-[16px] font-bold text-slate-900">Job history</h3>
+          <p className="mt-1 text-[12px] text-slate-500">Effective-dated roles and compensation for {employee.name}.</p>
         </div>
-        <span className="w-fit rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-[#1d4ed8]">{visibleEntries.length} {visibleEntries.length === 1 ? "record" : "records"}</span>
+        <span className="w-fit rounded-full bg-blue-50 px-3 py-1.5 text-[11px] font-semibold text-[#1d4ed8]">{visibleEntries.length} {visibleEntries.length === 1 ? "record" : "records"}</span>
       </header>
       {visibleEntries.length ? (
-        <ol aria-label={`Job history timeline for ${employee.name}`} className="relative space-y-0 px-5 py-5 before:absolute before:bottom-9 before:left-[30px] before:top-8 before:w-px before:bg-slate-200 sm:px-6">
+        <ol aria-label={`Job history timeline for ${employee.name}`} className="relative space-y-0 px-5 py-6 before:absolute before:bottom-10 before:left-[31px] before:top-9 before:w-px before:bg-slate-200 sm:px-6">
           {visibleEntries.map((entry, index) => {
             const job = jobs.find((item) => item.code === entry.jobCode);
             const department = departments.find((item) => item.code === entry.departmentCode);
@@ -193,28 +207,28 @@ function JobHistoryTimeline({
                     : "Assignment update";
 
             return (
-              <li key={entry.id} className="relative pb-4 pl-8 last:pb-0">
-                <span aria-hidden="true" className={`absolute left-[1px] top-5 z-10 h-3 w-3 rounded-full ring-4 ring-white ${isCurrent ? "bg-blue-600" : "bg-slate-300"}`}/>
-                <article aria-label={`${isCurrent ? "Current role" : changeLabel}: ${job?.title ?? "Job title unavailable"}`} className={`rounded-[11px] border p-4 ${isCurrent ? "border-blue-200 bg-blue-50/50" : entry.status === "Inactive" ? "border-slate-200 bg-slate-50/80" : "border-slate-100 bg-white"}`}>
+              <li key={entry.id} className="relative pb-5 pl-9 last:pb-0">
+                <span aria-hidden="true" className={`absolute left-[1px] top-6 z-10 h-3.5 w-3.5 rounded-full ring-4 ring-white ${isCurrent ? "bg-blue-600" : "bg-slate-300"}`}/>
+                <article aria-label={`${isCurrent ? "Current role" : changeLabel}: ${job?.title ?? "Job title unavailable"}`} className={`rounded-xl border p-4 sm:p-5 ${isCurrent ? "border-blue-200 bg-blue-50/50 shadow-[0_4px_14px_rgba(37,99,235,.06)]" : entry.status === "Inactive" ? "border-slate-200 bg-slate-50/80" : "border-slate-100 bg-white"}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[10px] font-semibold text-slate-500">Effective {formatEmployeeDate(entry.effectiveDate)}</p>
+                    <p className="text-[12px] font-semibold text-slate-600">Effective {formatEmployeeDate(entry.effectiveDate)}</p>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {isCurrent && <span className="rounded-full bg-blue-100 px-2 py-1 text-[9px] font-bold text-blue-800">Current</span>}
-                      {(!isCurrent || changeLabel !== "Assignment update") && <span className={`rounded-full px-2 py-1 text-[9px] font-semibold ${isScheduled ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600"}`}>{changeLabel}</span>}
-                      {canManage && <span className={`rounded-full px-2 py-1 text-[9px] font-semibold ${entry.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-700"}`}>{entry.status}</span>}
+                      {isCurrent && <span className="rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-bold text-blue-800">Current</span>}
+                      {(!isCurrent || changeLabel !== "Assignment update") && <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${isScheduled ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600"}`}>{changeLabel}</span>}
+                      {canManage && <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${entry.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-700"}`}>{entry.status}</span>}
                     </div>
                   </div>
                   <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div>
-                      <h4 className="text-[13px] font-bold text-slate-900">{job?.title ?? "Job title unavailable"}</h4>
-                      <p className="mt-1 text-[11px] text-slate-600">{department?.name ?? "Department unavailable"}</p>
+                      <h4 className="text-[15px] font-bold text-slate-900">{job?.title ?? "Job title unavailable"}</h4>
+                      <p className="mt-1 text-[13px] text-slate-600">{department?.name ?? "Department unavailable"}</p>
                     </div>
                     <div className="sm:text-right">
-                      <p className="text-[9px] font-semibold uppercase tracking-[.08em] text-slate-500">Salary</p>
-                      <p className="mt-1 text-[14px] font-bold tabular-nums text-slate-900">{formatSalary(entry.salary)}</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-[.08em] text-slate-500">Salary</p>
+                      <p className="mt-1 text-[16px] font-bold tabular-nums text-slate-900">{formatSalary(entry.salary)}</p>
                     </div>
                   </div>
-                  {canManage && <p className="mt-3 border-t border-slate-100 pt-2 text-[10px] text-slate-500">Last activity · {entry.stamp}</p>}
+                  {canManage && <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">Last activity · {entry.stamp}</p>}
                 </article>
               </li>
             );
@@ -222,11 +236,11 @@ function JobHistoryTimeline({
         </ol>
       ) : (
         <div className="px-5 py-10 text-center">
-          <p className="text-[12px] font-semibold text-slate-800">No job history recorded</p>
-          <p className="mt-1 text-[11px] text-slate-500">History entries will appear here when they are available.</p>
+          <p className="text-[14px] font-semibold text-slate-800">No job history recorded</p>
+          <p className="mt-1 text-[12px] text-slate-500">History entries will appear here when they are available.</p>
         </div>
       )}
-      <p className="border-t border-slate-100 px-5 py-3 text-[10px] leading-5 text-slate-500 sm:px-6">The latest active entry effective on or before today is the current assignment. Salary is visible only with the View Job History permission.</p>
+      <p className="border-t border-slate-100 px-5 py-3 text-[11px] leading-5 text-slate-500 sm:px-6">The latest active entry effective on or before today is the current assignment. Salary is visible only with the View Job History permission.</p>
     </section>
   );
 }
@@ -539,35 +553,35 @@ export function HROrganizationScreens({
     setConfirmation(null);
   }
 
-  const inputClass = "mt-1.5 h-10 w-full rounded-[9px] border border-slate-200 bg-white px-3 text-[12px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70";
+  const inputClass = "mt-1.5 h-11 w-full rounded-[10px] border border-slate-200 bg-white px-3.5 text-[13px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70";
   const tabNames: HRTab[] = ["Employees", "Jobs", "Departments"];
   const filterNames = ["Active", "Inactive", "All"] as const;
 
   return (
-    <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+    <div className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-6 md:p-8">
       <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Organization / human resources</p>
-          <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">{heading}</h1>
-          <p className="mt-1 text-[12px] text-slate-500">{description}</p>
+          <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Organization / human resources</p>
+          <h1 className="mt-2 text-[26px] font-bold tracking-tight text-slate-900 sm:text-[28px]">{heading}</h1>
+          <p className="mt-1.5 text-[13px] text-slate-500 sm:text-[14px]">{description}</p>
         </div>
         {canManage && isDepartmentView && (
-          <button type="button" onClick={() => openForm("department")} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
-            <span aria-hidden="true" className="text-base leading-none">+</span>Add department
+          <button type="button" onClick={() => openForm("department")} className="inline-flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[12px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+            <span aria-hidden="true" className="text-lg leading-none">+</span>Add department
           </button>
         )}
         {canManage && isJobView && (
-          <button type="button" onClick={() => openForm("job")} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
-            <span aria-hidden="true" className="text-base leading-none">+</span>Add job
+          <button type="button" onClick={() => openForm("job")} className="inline-flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[12px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+            <span aria-hidden="true" className="text-lg leading-none">+</span>Add job
           </button>
         )}
         {canManage && isEmployeeView && !selectedEmployee && (
-          <button type="button" onClick={() => openEmployeeForm()} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
-            <span aria-hidden="true" className="text-base leading-none">+</span>Add employee
+          <button type="button" onClick={() => openEmployeeForm()} className="inline-flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[12px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+            <span aria-hidden="true" className="text-lg leading-none">+</span>Add employee
           </button>
         )}
         {isEmployeeView && selectedEmployee && (
-          <button type="button" onClick={() => setSelectedEmployeeCode(null)} className="inline-flex h-10 items-center justify-center rounded-[10px] border border-slate-200 bg-white px-4 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+          <button type="button" onClick={() => setSelectedEmployeeCode(null)} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-slate-200 bg-white px-4 text-[12px] font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
             Back to employees
           </button>
         )}
@@ -593,7 +607,7 @@ export function HROrganizationScreens({
             tabIndex={activeTab === tab ? 0 : -1}
             onClick={() => changeTab(tab)}
             onKeyDown={(event) => handleTabKeyDown(event, index)}
-            className={`shrink-0 border-b-2 px-4 py-3 text-[12px] font-semibold transition ${activeTab === tab ? "border-[#2563eb] text-[#1d4ed8]" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+            className={`shrink-0 border-b-2 px-4 py-3.5 text-[13px] font-semibold transition ${activeTab === tab ? "border-[#2563eb] text-[#1d4ed8]" : "border-transparent text-slate-500 hover:text-slate-800"}`}
           >
             {tab}
           </button>
@@ -603,46 +617,46 @@ export function HROrganizationScreens({
       <div id="hr-panel" role="tabpanel" aria-labelledby={`hr-tab-${activeTab}`} tabIndex={0} className="space-y-5 outline-none">
         {activeTab === "Employees" ? selectedEmployee ? (
           <>
-            <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-              <header className="flex flex-col gap-4 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <section className="overflow-hidden rounded-2xl border border-[#e7eaf0] bg-white shadow-[0_8px_24px_rgba(15,23,42,.04)]">
+              <header className="flex flex-col gap-4 border-b border-slate-100 px-5 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div className="flex min-w-0 items-center gap-4">
-                  <span aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[16px] font-bold text-[#1d4ed8]">{employeeInitials(selectedEmployee.name)}</span>
+                  <span aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-100 text-[18px] font-bold text-[#1d4ed8] ring-1 ring-blue-100">{employeeInitials(selectedEmployee.name)}</span>
                   <div className="min-w-0">
-                    <p className="text-[9px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Employee profile</p>
-                    <h2 className="mt-1 truncate text-[19px] font-bold tracking-tight text-slate-900">{selectedEmployee.name}</h2>
-                    <p className="mt-1 text-[11px] text-slate-500">{selectedEmployee.code}</p>
-                    <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${selectedEmployee.separationDate ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
+                    <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Employee profile</p>
+                    <h2 className="mt-1 truncate text-[21px] font-bold tracking-tight text-slate-900 sm:text-[23px]">{selectedEmployee.name}</h2>
+                    <p className="mt-1 text-[12px] text-slate-500">{selectedEmployee.code}</p>
+                    <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${selectedEmployee.separationDate ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
                       {selectedEmployee.separationDate ? "Separated" : "Current employee"}
                     </span>
                   </div>
                 </div>
                 {canManage && (
                   <div className="flex flex-wrap gap-2 sm:justify-end">
-                    <button type="button" onClick={() => openEmployeeForm(selectedEmployee)} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit profile</button>
+                    <button type="button" onClick={() => openEmployeeForm(selectedEmployee)} className="h-10 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit profile</button>
                     {selectedEmployee.status === "Active" ? (
-                      <button type="button" onClick={() => setConfirmation({ kind: "employee", record: selectedEmployee })} className="h-9 rounded-[8px] border border-rose-200 bg-white px-3.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">Deactivate record</button>
+                      <button type="button" onClick={() => setConfirmation({ kind: "employee", record: selectedEmployee })} className="h-10 rounded-[8px] border border-rose-200 bg-white px-3.5 text-[12px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">Deactivate record</button>
                     ) : (
-                      <button type="button" onClick={() => restoreEmployee(selectedEmployee)} className="h-9 rounded-[8px] border border-emerald-200 bg-white px-3.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">Restore record</button>
+                      <button type="button" onClick={() => restoreEmployee(selectedEmployee)} className="h-10 rounded-[8px] border border-emerald-200 bg-white px-3.5 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">Restore record</button>
                     )}
                   </div>
                 )}
               </header>
               <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
-                <section aria-labelledby="employee-details-title" className="rounded-[11px] border border-slate-100 bg-slate-50/60 p-4">
-                  <h3 id="employee-details-title" className="text-[12px] font-bold text-slate-900">Employment details</h3>
+                <section aria-labelledby="employee-details-title" className="rounded-xl border border-slate-100 bg-slate-50/60 p-4 sm:p-5">
+                  <h3 id="employee-details-title" className="text-[14px] font-bold text-slate-900">Employment details</h3>
                   <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
-                    <div><dt className="text-[10px] font-semibold text-slate-500">Hire date</dt><dd className="mt-1 text-[12px] font-medium text-slate-800">{formatEmployeeDate(selectedEmployee.hireDate)}</dd></div>
-                    <div><dt className="text-[10px] font-semibold text-slate-500">Separation date</dt><dd className="mt-1 text-[12px] font-medium text-slate-800">{selectedEmployee.separationDate ? formatEmployeeDate(selectedEmployee.separationDate) : "—"}</dd></div>
-                    {canManage && <div><dt className="text-[10px] font-semibold text-slate-500">Record status</dt><dd className="mt-1"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${selectedEmployee.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-700"}`}>{selectedEmployee.status}</span></dd></div>}
-                    {canManage && <div><dt className="text-[10px] font-semibold text-slate-500">Last activity</dt><dd className="mt-1 text-[11px] leading-4 text-slate-700">{selectedEmployee.stamp}</dd></div>}
+                    <div><dt className="text-[11px] font-semibold text-slate-500">Hire date</dt><dd className="mt-1 text-[13px] font-medium text-slate-800">{formatEmployeeDate(selectedEmployee.hireDate)}</dd></div>
+                    <div><dt className="text-[11px] font-semibold text-slate-500">Separation date</dt><dd className="mt-1 text-[13px] font-medium text-slate-800">{selectedEmployee.separationDate ? formatEmployeeDate(selectedEmployee.separationDate) : "—"}</dd></div>
+                    {canManage && <div><dt className="text-[11px] font-semibold text-slate-500">Record status</dt><dd className="mt-1"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${selectedEmployee.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-700"}`}>{selectedEmployee.status}</span></dd></div>}
+                    {canManage && <div><dt className="text-[11px] font-semibold text-slate-500">Last activity</dt><dd className="mt-1 text-[12px] leading-5 text-slate-700">{selectedEmployee.stamp}</dd></div>}
                   </dl>
                 </section>
-                <section aria-labelledby="employee-assignment-title" className="rounded-[11px] border border-slate-100 bg-slate-50/60 p-4">
-                  <h3 id="employee-assignment-title" className="text-[12px] font-bold text-slate-900">Current assignment</h3>
+                <section aria-labelledby="employee-assignment-title" className="rounded-xl border border-slate-100 bg-slate-50/60 p-4 sm:p-5">
+                  <h3 id="employee-assignment-title" className="text-[14px] font-bold text-slate-900">Current assignment</h3>
                   {selectedAssignment ? (
                     <dl className="mt-4 space-y-4">
-                      <div><dt className="text-[10px] font-semibold text-slate-500">Job title</dt><dd className="mt-1 text-[12px] font-medium text-slate-800">{selectedJob?.title ?? "No active job title"}</dd></div>
-                      <div><dt className="text-[10px] font-semibold text-slate-500">Department</dt><dd className="mt-1 text-[12px] font-medium text-slate-800">{selectedDepartment?.name ?? "No active department"}</dd></div>
+                      <div><dt className="text-[11px] font-semibold text-slate-500">Job title</dt><dd className="mt-1 text-[13px] font-medium text-slate-800">{selectedJob?.title ?? "No active job title"}</dd></div>
+                      <div><dt className="text-[11px] font-semibold text-slate-500">Department</dt><dd className="mt-1 text-[13px] font-medium text-slate-800">{selectedDepartment?.name ?? "No active department"}</dd></div>
                     </dl>
                   ) : <p className="mt-4 text-[12px] leading-5 text-slate-600">No current job assignment is recorded in this preview.</p>}
                 </section>
@@ -662,41 +676,41 @@ export function HROrganizationScreens({
             <section aria-label="Employee summary" className={`grid gap-3 ${canManage ? "sm:grid-cols-3" : "sm:grid-cols-1"}`}>
               {canManage ? (
                 <>
-                  <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-                    <p className="text-[11px] font-semibold text-slate-500">Employee records</p>
-                    <p className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">{employees.length}</p>
-                    <p className="mt-1 text-[11px] text-slate-500">{activeEmployeeRecords} active · {inactiveEmployeeRecords} inactive records</p>
+                  <article className="rounded-2xl border border-[#e7eaf0] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,.035)]">
+                    <p className="text-[12px] font-semibold text-slate-500">Employee records</p>
+                    <p className="mt-2 text-[28px] font-bold tracking-tight text-slate-900">{employees.length}</p>
+                    <p className="mt-1 text-[12px] text-slate-500">{activeEmployeeRecords} active · {inactiveEmployeeRecords} inactive records</p>
                   </article>
-                  <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-                    <p className="text-[11px] font-semibold text-slate-500">Current employees</p>
-                    <p className="mt-2 text-[24px] font-bold tracking-tight text-emerald-700">{currentEmployees}</p>
-                    <p className="mt-1 text-[11px] text-slate-500">Based on an empty separation date</p>
+                  <article className="rounded-2xl border border-[#e7eaf0] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,.035)]">
+                    <p className="text-[12px] font-semibold text-slate-500">Current employees</p>
+                    <p className="mt-2 text-[28px] font-bold tracking-tight text-emerald-700">{currentEmployees}</p>
+                    <p className="mt-1 text-[12px] text-slate-500">Based on an empty separation date</p>
                   </article>
-                  <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-                    <p className="text-[11px] font-semibold text-slate-500">Separated employees</p>
-                    <p className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">{separatedEmployees}</p>
-                    <p className="mt-1 text-[11px] text-slate-500">Employment dates are separate from record status</p>
+                  <article className="rounded-2xl border border-[#e7eaf0] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,.035)]">
+                    <p className="text-[12px] font-semibold text-slate-500">Separated employees</p>
+                    <p className="mt-2 text-[28px] font-bold tracking-tight text-slate-900">{separatedEmployees}</p>
+                    <p className="mt-1 text-[12px] text-slate-500">Employment dates are separate from record status</p>
                   </article>
                 </>
               ) : (
-                <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-                  <p className="text-[11px] font-semibold text-slate-500">Current employees</p>
-                  <p className="mt-2 text-[24px] font-bold tracking-tight text-emerald-700">{visibleEmployees.length}</p>
-                  <p className="mt-1 text-[11px] text-slate-500">Active records without a separation date</p>
+                <article className="rounded-2xl border border-[#e7eaf0] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,.035)]">
+                  <p className="text-[12px] font-semibold text-slate-500">Current employees</p>
+                  <p className="mt-2 text-[28px] font-bold tracking-tight text-emerald-700">{visibleEmployees.length}</p>
+                  <p className="mt-1 text-[12px] text-slate-500">Active records without a separation date</p>
                 </article>
               )}
             </section>
 
-            <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+            <section className="overflow-hidden rounded-2xl border border-[#e7eaf0] bg-white shadow-[0_8px_24px_rgba(15,23,42,.04)]">
               <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                  <h2 className="text-[14px] font-bold text-slate-900">Employee directory</h2>
-                  <p className="mt-1 text-[11px] text-slate-500">Search by employee number, name, job title, or department.</p>
+                  <h2 className="text-[16px] font-bold text-slate-900">Employee directory</h2>
+                  <p className="mt-1 text-[12px] text-slate-500">Search by employee number, name, job title, or department.</p>
                 </div>
                 <label className="relative block w-full lg:max-w-[320px]">
                   <span className="sr-only">Search employees</span>
                   <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-                  <input aria-label="Search employees" value={employeeQuery} onChange={(event) => setEmployeeQuery(event.target.value)} placeholder="Search employees..." className={`${inputClass} h-10 pl-10`}/>
+                  <input aria-label="Search employees" value={employeeQuery} onChange={(event) => setEmployeeQuery(event.target.value)} placeholder="Search employees..." className={`${inputClass} h-11 pl-10`}/>
                 </label>
               </div>
 
@@ -705,15 +719,15 @@ export function HROrganizationScreens({
                   <div role="group" aria-label="Filter employee records by record status" className="flex w-fit rounded-[9px] border border-slate-200 p-1">
                     {(["Active", "Inactive", "All"] as const).map((filter) => {
                       const count = filter === "All" ? employees.length : filter === "Active" ? activeEmployeeRecords : inactiveEmployeeRecords;
-                      return <button key={filter} type="button" aria-pressed={employeeRecordFilter === filter} onClick={() => setEmployeeRecordFilter(filter)} className={`h-8 rounded-[6px] px-3 text-[11px] font-semibold transition ${employeeRecordFilter === filter ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>{filter}<span className="ml-1.5 opacity-70">{count}</span></button>;
+                      return <button key={filter} type="button" aria-pressed={employeeRecordFilter === filter} onClick={() => setEmployeeRecordFilter(filter)} className={`h-9 rounded-[7px] px-3 text-[12px] font-semibold transition ${employeeRecordFilter === filter ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>{filter}<span className="ml-1.5 opacity-70">{count}</span></button>;
                     })}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-semibold text-slate-500">Employment</span>
+                    <span className="text-[11px] font-semibold text-slate-500">Employment</span>
                     <div role="group" aria-label="Filter employees by employment status" className="flex w-fit rounded-[9px] border border-slate-200 p-1">
                       {(["Current", "Separated", "All"] as const).map((filter) => {
                         const count = filter === "All" ? employees.length : filter === "Current" ? currentEmployees : separatedEmployees;
-                        return <button key={filter} type="button" aria-pressed={employmentFilter === filter} onClick={() => setEmploymentFilter(filter)} className={`h-8 rounded-[6px] px-3 text-[11px] font-semibold transition ${employmentFilter === filter ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>{filter}<span className="ml-1.5 opacity-70">{count}</span></button>;
+                        return <button key={filter} type="button" aria-pressed={employmentFilter === filter} onClick={() => setEmploymentFilter(filter)} className={`h-9 rounded-[7px] px-3 text-[12px] font-semibold transition ${employmentFilter === filter ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>{filter}<span className="ml-1.5 opacity-70">{count}</span></button>;
                       })}
                     </div>
                   </div>
@@ -721,15 +735,15 @@ export function HROrganizationScreens({
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
-                  <p className="text-[11px] text-slate-500">Read-only preview · current employees only</p>
-                  <p className="text-[11px] text-slate-500">Showing <strong className="text-slate-800">{visibleEmployees.length}</strong> employees</p>
+                  <p className="text-[12px] text-slate-500">Read-only preview · current employees only</p>
+                  <p className="text-[12px] text-slate-500">Showing <strong className="text-slate-800">{visibleEmployees.length}</strong> employees</p>
                 </div>
               )}
 
               <div className="overflow-x-auto">
                 {visibleEmployees.length > 0 ? (
                   <table className={`w-full text-left ${canManage ? "min-w-[1080px]" : "min-w-[720px]"}`}>
-                    <thead><tr className="h-11 bg-[#f8fafc] text-[10px] font-bold uppercase tracking-[.08em] text-slate-500">
+                    <thead><tr className="h-12 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-[.08em] text-slate-500">
                       <th className="px-5">Employee</th><th className="px-4">Department</th><th className="px-4">Job title</th><th className="px-4">Hire date</th><th className="px-4">Employment</th>
                       {canManage && <><th className="px-4">Record status</th><th className="px-4">Last activity</th></>}<th className="px-5 text-right">Actions</th>
                     </tr></thead>
@@ -738,16 +752,16 @@ export function HROrganizationScreens({
                       const department = departments.find((item) => item.code === assignment?.departmentCode);
                       const job = jobs.find((item) => item.code === assignment?.jobCode);
                       return (
-                        <tr key={employee.code} className={`min-h-[68px] border-t border-slate-100 text-[12px] ${employee.status === "Inactive" ? "bg-slate-50/70" : "hover:bg-slate-50/50"}`}>
-                          <td className="px-5 py-3"><span className="block font-semibold text-slate-800">{employee.name}</span><span className="mt-0.5 block text-[11px] text-slate-500">{employee.code}</span></td>
+                        <tr key={employee.code} className={`min-h-[68px] border-t border-slate-100 text-[13px] ${employee.status === "Inactive" ? "bg-slate-50/70" : "hover:bg-slate-50/50"}`}>
+                          <td className="px-5 py-3"><span className="block font-semibold text-slate-800">{employee.name}</span><span className="mt-0.5 block text-[12px] text-slate-500">{employee.code}</span></td>
                           <td className="px-4 py-3 text-slate-600">{department?.name ?? "—"}</td>
                           <td className="px-4 py-3 text-slate-600">{job?.title ?? "—"}</td>
                           <td className="px-4 py-3 text-slate-600">{formatEmployeeDate(employee.hireDate)}</td>
                           <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${employee.separationDate ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>{employee.separationDate ? `Separated · ${formatEmployeeDate(employee.separationDate)}` : "Current"}</span></td>
-                          {canManage && <><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${employee.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-700"}`}>{employee.status}</span></td><td className="px-4 py-3 text-[11px] text-slate-500">{employee.stamp}</td></>}
+                          {canManage && <><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${employee.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-700"}`}>{employee.status}</span></td><td className="px-4 py-3 text-[12px] text-slate-500">{employee.stamp}</td></>}
                           <td className="px-5 py-3"><div className="flex items-center justify-end gap-1">
-                            <button type="button" aria-label={`View profile for ${employee.name}`} onClick={() => setSelectedEmployeeCode(employee.code)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">View profile</button>
-                            {canManage && <><button type="button" aria-label={`Edit ${employee.name}`} onClick={() => openEmployeeForm(employee)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{employee.status === "Active" ? <button type="button" aria-label={`Deactivate ${employee.name}`} onClick={() => setConfirmation({ kind: "employee", record: employee })} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${employee.name}`} onClick={() => restoreEmployee(employee)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</>}
+                            <button type="button" aria-label={`View profile for ${employee.name}`} onClick={() => setSelectedEmployeeCode(employee.code)} className="rounded-[7px] px-2.5 py-2 text-[12px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">View profile</button>
+                            {canManage && <><button type="button" aria-label={`Edit ${employee.name}`} onClick={() => openEmployeeForm(employee)} className="rounded-[7px] px-2.5 py-2 text-[12px] font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{employee.status === "Active" ? <button type="button" aria-label={`Deactivate ${employee.name}`} onClick={() => setConfirmation({ kind: "employee", record: employee })} className="rounded-[7px] px-2.5 py-2 text-[12px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${employee.name}`} onClick={() => restoreEmployee(employee)} className="rounded-[7px] px-2.5 py-2 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</>}
                           </div></td>
                         </tr>
                       );
@@ -755,10 +769,10 @@ export function HROrganizationScreens({
                   </table>
                 ) : (
                   <div className="px-5 py-12 text-center">
-                    <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500" aria-hidden="true">E</span>
-                    <p className="mt-3 text-[13px] font-semibold text-slate-800">No employees match your search or filters</p>
+                    <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 ring-1 ring-blue-100"><DirectoryEmptyIcon kind="employee"/></span>
+                    <p className="mt-3 text-[14px] font-semibold text-slate-800">No employees match your search or filters</p>
                     <p className="mt-1 text-[12px] text-slate-500">Try another search, or clear the employee filters.</p>
-                    {canManage && <button type="button" onClick={() => { setEmployeeQuery(""); setEmployeeRecordFilter("Active"); setEmploymentFilter("All"); }} className="mt-4 h-9 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Clear search and filters</button>}
+                    {canManage && <button type="button" onClick={() => { setEmployeeQuery(""); setEmployeeRecordFilter("Active"); setEmploymentFilter("All"); }} className="mt-4 h-10 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-50">Clear search and filters</button>}
                   </div>
                 )}
               </div>
@@ -770,43 +784,43 @@ export function HROrganizationScreens({
             <section aria-label={`${heading} summary`} className={`grid gap-3 ${canManage ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
               {canManage ? (
                 <>
-                  <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-                    <p className="text-[11px] font-semibold text-slate-500">{isDepartmentView ? "Total departments" : "Total job titles"}</p>
-                    <p className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">{recordCount}</p>
-                    <p className="mt-1 text-[11px] text-slate-500">Active and inactive records</p>
+                  <article className="rounded-2xl border border-[#e7eaf0] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,.035)]">
+                    <p className="text-[12px] font-semibold text-slate-500">{isDepartmentView ? "Total departments" : "Total job titles"}</p>
+                    <p className="mt-2 text-[28px] font-bold tracking-tight text-slate-900">{recordCount}</p>
+                    <p className="mt-1 text-[12px] text-slate-500">Active and inactive records</p>
                   </article>
-                  <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-                    <p className="text-[11px] font-semibold text-slate-500">Active {isDepartmentView ? "departments" : "job titles"}</p>
-                    <p className="mt-2 text-[24px] font-bold tracking-tight text-emerald-700">{isDepartmentView ? activeDepartments : activeJobs}</p>
-                    <p className="mt-1 text-[11px] text-slate-500">Available for new assignments</p>
+                  <article className="rounded-2xl border border-[#e7eaf0] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,.035)]">
+                    <p className="text-[12px] font-semibold text-slate-500">Active {isDepartmentView ? "departments" : "job titles"}</p>
+                    <p className="mt-2 text-[28px] font-bold tracking-tight text-emerald-700">{isDepartmentView ? activeDepartments : activeJobs}</p>
+                    <p className="mt-1 text-[12px] text-slate-500">Available for new assignments</p>
                   </article>
                 </>
               ) : (
-                <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-                  <p className="text-[11px] font-semibold text-slate-500">Available {isDepartmentView ? "departments" : "job titles"}</p>
-                  <p className="mt-2 text-[24px] font-bold tracking-tight text-emerald-700">{totalCount}</p>
-                  <p className="mt-1 text-[11px] text-slate-500">Active records available to review</p>
+                <article className="rounded-2xl border border-[#e7eaf0] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,.035)]">
+                  <p className="text-[12px] font-semibold text-slate-500">Available {isDepartmentView ? "departments" : "job titles"}</p>
+                  <p className="mt-2 text-[28px] font-bold tracking-tight text-emerald-700">{totalCount}</p>
+                  <p className="mt-1 text-[12px] text-slate-500">Active records available to review</p>
                 </article>
               )}
-              <article className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-                <p className="text-[11px] font-semibold text-slate-500">People assigned</p>
-                <p className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">{assignedPeople}</p>
-                <p className="mt-1 text-[11px] text-slate-500">Based on the employee preview</p>
+              <article className="rounded-2xl border border-[#e7eaf0] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,.035)]">
+                <p className="text-[12px] font-semibold text-slate-500">People assigned</p>
+                <p className="mt-2 text-[28px] font-bold tracking-tight text-slate-900">{assignedPeople}</p>
+                <p className="mt-1 text-[12px] text-slate-500">Based on the employee preview</p>
               </article>
             </section>
 
-            {!canManage && <p className="text-[11px] text-slate-500">Read-only preview. Only active records are shown.</p>}
+            {!canManage && <p className="text-[12px] text-slate-500">Read-only preview. Only active records are shown.</p>}
 
-            <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+            <section className="overflow-hidden rounded-2xl border border-[#e7eaf0] bg-white shadow-[0_8px_24px_rgba(15,23,42,.04)]">
               <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                  <h2 className="text-[14px] font-bold text-slate-900">{isDepartmentView ? "Department directory" : "Job catalog"}</h2>
-                  <p className="mt-1 text-[11px] text-slate-500">{isDepartmentView ? "Search by code, name, or description." : "Search by code, job title, department, or description."}</p>
+                  <h2 className="text-[16px] font-bold text-slate-900">{isDepartmentView ? "Department directory" : "Job catalog"}</h2>
+                  <p className="mt-1 text-[12px] text-slate-500">{isDepartmentView ? "Search by code, name, or description." : "Search by code, job title, department, or description."}</p>
                 </div>
                 <label className="relative block w-full lg:max-w-[320px]">
                   <span className="sr-only">Search {isDepartmentView ? "departments" : "jobs"}</span>
                   <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-                  <input aria-label={`Search ${isDepartmentView ? "departments" : "jobs"}`} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${isDepartmentView ? "departments" : "jobs"}...`} className={`${inputClass} h-10 pl-10`}/>
+                  <input aria-label={`Search ${isDepartmentView ? "departments" : "jobs"}`} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${isDepartmentView ? "departments" : "jobs"}...`} className={`${inputClass} h-11 pl-10`}/>
                 </label>
               </div>
 
@@ -814,43 +828,43 @@ export function HROrganizationScreens({
                 {canManage ? (
                   <div role="group" aria-label={`Filter ${isDepartmentView ? "departments" : "jobs"} by status`} className="flex w-fit rounded-[9px] border border-slate-200 p-1">
                     {filterNames.map((filter) => (
-                      <button key={filter} type="button" aria-pressed={statusFilter === filter} onClick={() => setStatusFilter(filter)} className={`h-8 rounded-[6px] px-3 text-[11px] font-semibold transition ${statusFilter === filter ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
+                      <button key={filter} type="button" aria-pressed={statusFilter === filter} onClick={() => setStatusFilter(filter)} className={`h-9 rounded-[7px] px-3 text-[12px] font-semibold transition ${statusFilter === filter ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
                         {filter}<span className="ml-1.5 opacity-70">{counts[filter]}</span>
                       </button>
                     ))}
                   </div>
-                ) : <p className="text-[11px] font-semibold text-slate-500">Active records only</p>}
-                <p className="text-[11px] text-slate-500">Showing <strong className="text-slate-800">{visibleCount}</strong> of {canManage && statusFilter !== "All" ? counts[statusFilter] : totalCount}</p>
+                ) : <p className="text-[12px] font-semibold text-slate-500">Active records only</p>}
+                <p className="text-[12px] text-slate-500">Showing <strong className="text-slate-800">{visibleCount}</strong> of {canManage && statusFilter !== "All" ? counts[statusFilter] : totalCount}</p>
               </div>
 
               <div className="overflow-x-auto">
                 {visibleCount > 0 ? (
                   isDepartmentView ? (
                     <table className="w-full min-w-[860px] text-left">
-                      <thead><tr className="h-11 bg-[#f8fafc] text-[10px] font-bold uppercase tracking-[.08em] text-slate-500"><th className="px-5">Department</th><th className="px-4">Description</th><th className="px-4">Employees</th><th className="px-4">Status</th><th className="px-4">Last activity</th>{canManage && <th className="px-5 text-right">Actions</th>}</tr></thead>
+                      <thead><tr className="h-12 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-[.08em] text-slate-500"><th className="px-5">Department</th><th className="px-4">Description</th><th className="px-4">Employees</th><th className="px-4">Status</th><th className="px-4">Last activity</th>{canManage && <th className="px-5 text-right">Actions</th>}</tr></thead>
                       <tbody>{visibleDepartments.map((department) => (
-                        <tr key={department.code} className={`min-h-[68px] border-t border-slate-100 text-[12px] ${department.status === "Inactive" ? "bg-slate-50/70" : "hover:bg-slate-50/50"}`}>
-                          <td className="px-5 py-3"><span className="block font-semibold text-slate-800">{department.name}</span><span className="mt-0.5 block text-[11px] text-slate-500">{department.code}</span></td>
+                        <tr key={department.code} className={`min-h-[68px] border-t border-slate-100 text-[13px] ${department.status === "Inactive" ? "bg-slate-50/70" : "hover:bg-slate-50/50"}`}>
+                          <td className="px-5 py-3"><span className="block font-semibold text-slate-800">{department.name}</span><span className="mt-0.5 block text-[12px] text-slate-500">{department.code}</span></td>
                           <td className="max-w-[260px] px-4 py-3 text-slate-600">{department.description || "No description"}</td>
                           <td className="px-4 py-3 text-slate-700">{employeeAssignments.filter((assignment) => assignment.departmentCode === department.code).length}</td>
                           <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${department.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{department.status}</span></td>
-                          <td className="px-4 py-3 text-[11px] text-slate-500">{department.stamp}</td>
+                          <td className="px-4 py-3 text-[12px] text-slate-500">{department.stamp}</td>
                           {canManage && <td className="px-5 py-3"><div className="flex items-center justify-end gap-1"><button type="button" aria-label={`Edit ${department.name}`} onClick={() => openForm("department", department)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{department.status === "Active" ? <button type="button" aria-label={`Deactivate ${department.name}`} onClick={() => setConfirmation({ kind: "department", record: department })} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${department.name}`} onClick={() => restoreDepartment(department)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</div></td>}
                         </tr>
                       ))}</tbody>
                     </table>
                   ) : (
                     <table className="w-full min-w-[860px] text-left">
-                      <thead><tr className="h-11 bg-[#f8fafc] text-[10px] font-bold uppercase tracking-[.08em] text-slate-500"><th className="px-5">Job title</th><th className="px-4">Department</th><th className="px-4">Employees</th><th className="px-4">Status</th><th className="px-4">Last activity</th>{canManage && <th className="px-5 text-right">Actions</th>}</tr></thead>
+                      <thead><tr className="h-12 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-[.08em] text-slate-500"><th className="px-5">Job title</th><th className="px-4">Department</th><th className="px-4">Employees</th><th className="px-4">Status</th><th className="px-4">Last activity</th>{canManage && <th className="px-5 text-right">Actions</th>}</tr></thead>
                       <tbody>{visibleJobs.map((job) => {
                         const department = departments.find((item) => item.code === job.departmentCode);
                         return (
-                          <tr key={job.code} className={`min-h-[68px] border-t border-slate-100 text-[12px] ${job.status === "Inactive" ? "bg-slate-50/70" : "hover:bg-slate-50/50"}`}>
-                            <td className="px-5 py-3"><span className="block font-semibold text-slate-800">{job.title}</span><span className="mt-0.5 block text-[11px] text-slate-500">{job.code}{job.description ? ` · ${job.description}` : ""}</span></td>
+                          <tr key={job.code} className={`min-h-[68px] border-t border-slate-100 text-[13px] ${job.status === "Inactive" ? "bg-slate-50/70" : "hover:bg-slate-50/50"}`}>
+                            <td className="px-5 py-3"><span className="block font-semibold text-slate-800">{job.title}</span><span className="mt-0.5 block text-[12px] text-slate-500">{job.code}{job.description ? ` · ${job.description}` : ""}</span></td>
                             <td className="px-4 py-3 text-slate-700">{department?.name ?? "Unassigned"}</td>
                             <td className="px-4 py-3 text-slate-700">{employeeAssignments.filter((assignment) => assignment.jobCode === job.code).length}</td>
                             <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${job.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{job.status}</span></td>
-                            <td className="px-4 py-3 text-[11px] text-slate-500">{job.stamp}</td>
+                            <td className="px-4 py-3 text-[12px] text-slate-500">{job.stamp}</td>
                             {canManage && <td className="px-5 py-3"><div className="flex items-center justify-end gap-1"><button type="button" aria-label={`Edit ${job.title}`} onClick={() => openForm("job", job)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>{job.status === "Active" ? <button type="button" aria-label={`Deactivate ${job.title}`} onClick={() => setConfirmation({ kind: "job", record: job })} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Deactivate</button> : <button type="button" aria-label={`Restore ${job.title}`} onClick={() => restoreJob(job)} className="rounded-[7px] px-2.5 py-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Restore</button>}</div></td>}
                           </tr>
                         );
@@ -859,8 +873,8 @@ export function HROrganizationScreens({
                   )
                 ) : (
                   <div className="px-5 py-12 text-center">
-                    <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500" aria-hidden="true">{isDepartmentView ? "D" : "J"}</span>
-                    <p className="mt-3 text-[13px] font-semibold text-slate-800">{recordCount === 0 ? `No ${recordName} records yet` : !canManage && totalCount === 0 ? `No active ${recordName}s available` : `No ${recordName}s match your search`}</p>
+                    <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 ring-1 ring-blue-100"><DirectoryEmptyIcon kind={isDepartmentView ? "department" : "job"}/></span>
+                    <p className="mt-3 text-[14px] font-semibold text-slate-800">{recordCount === 0 ? `No ${recordName} records yet` : !canManage && totalCount === 0 ? `No active ${recordName}s available` : `No ${recordName}s match your search`}</p>
                     <p className="mt-1 text-[12px] text-slate-500">{recordCount === 0 ? `Add a ${recordName} to start building this directory.` : !canManage && totalCount === 0 ? `There are no active ${recordName} records available in this preview.` : "Try another search or status filter."}</p>
                     <div className="mt-4 flex justify-center gap-2">
                       {recordCount === 0 && canManage ? <button type="button" onClick={() => openForm(isDepartmentView ? "department" : "job")} className="h-9 rounded-[8px] bg-[#2563eb] px-3.5 text-[11px] font-bold text-white hover:bg-[#1d4ed8]">{isDepartmentView ? "Add first department" : "Add first job"}</button> : (query.trim() || (canManage && statusFilter !== "All")) ? <button type="button" onClick={() => { setQuery(""); setStatusFilter("All"); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Clear search and filters</button> : null}

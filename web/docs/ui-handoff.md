@@ -10,7 +10,7 @@ This handoff covers the current high-fidelity UI for:
 - Main dashboard: `/`
 - Customer directory and customer profile: select **Customers** in the application navigation
 - Product catalog and price history: select **Products** in the application navigation
-- Human Resources employee directory/profile and department/job directories: select **Human Resources**, then **Employees**, **Jobs**, or **Departments**
+- Human Resources employee directory/profile, department/job directories, and job-history timeline: select **Human Resources**, then **Employees**, **Jobs**, or **Departments**
 - User management: select **User Management** in the application navigation
 - Rights editor: select **Manage rights** for an eligible account
 
@@ -30,6 +30,28 @@ The authentication screens share `src/components/auth-layout.tsx`. The dashboard
 | Typography | Geist Sans | Global product typography |
 
 Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius, subtle borders, and restrained shadows. Primary controls need visible keyboard focus; avoid using color alone to communicate status.
+
+## Sprint 3 — Hi-fi layout and component handoff
+
+The interactive screens in `src/components/hr-organization-screens.tsx` are the high-fidelity implementation of the Sprint 3 wireframes and the source of truth for this handoff. The refresh keeps the existing ERP palette while improving readable type, control sizing, card hierarchy, and table states; no new UI dependency is required.
+
+| Area | Hi-fi specification |
+| --- | --- |
+| Page frame | Center content within a 1500px maximum width; use 16px phone gutters, 24px tablet gutters, and 32px desktop gutters. Keep the module heading, primary action, and section tabs in a predictable top-to-bottom order. |
+| Type hierarchy | Use a 26–28px page title, 16px directory/card headings, 13–14px primary content, and 11–12px supporting metadata. Keep compact status badges at 10–11px. |
+| Surfaces | Use white cards with a 16px radius, a quiet slate border, and a restrained shadow. Blue marks primary actions and the selected tab; green and amber distinguish employment states, with text labels retained for clarity. |
+| Controls | Primary page actions are 44px tall. Search fields are 44px tall with an inset search icon. Keep focus rings visible on tabs, filters, and actions. |
+| Directories | Place summary cards above the directory card. Keep table headers distinct, action controls aligned to the right, and overflow within the table container rather than the page. |
+| Employee profile | Lead with initials, full name, employee number, and employment badge. Place employment details and current assignment side by side when space allows, followed by the effective-dated history timeline. |
+| Dialogs | Keep forms within a 520px maximum width and 92vh maximum height. Use clear field labels, inline validation, a distinct footer, and a separate destructive confirmation step. |
+
+**Component mapping:** The current code uses custom React and Tailwind components. For a future shadcn/ui implementation, map the sections to `Card`, `Tabs`, `Input`, `Button`, `Table`, `Badge`, `Dialog`, and `AlertDialog`; implement job history as a semantic ordered list rather than a table. Do not add shadcn/ui solely for this prototype.
+
+**State handoff:** Keep loading, no-results, empty-directory, inline-validation, success, and confirm-deactivation states distinct. Empty states use a matching line icon and a role-appropriate next step. A filter/search no-match state offers a clear action; an actually empty directory offers the create action only to managers.
+
+**Role handoff:** Superadmin and Admin can manage employee, job, and department records. User sees active records in read-only mode. Salary and history entries are visible only when `View Job History` is granted; hiding these details in the client preview is not a substitute for server-side authorization.
+
+**Responsive handoff:** At phone widths, summary cards stack, profile details become one column, and the timeline remains a single readable column. Directory tables scroll inside their own card. Verify the page at 1280px and 390px widths; no viewport-level horizontal overflow should be introduced.
 
 ## Screen behavior
 
@@ -83,7 +105,7 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 - User preview can inspect active catalog entries and price history but cannot add or change records. Product and price changes live in React page state and reset on refresh.
 - After adding a product, the catalog clears the prior search and returns to Active so the new record is visible; editing preserves the current view.
 
-### Human Resources — Departments and Jobs (Sprint 3 wireframes)
+### Human Resources — Departments and Jobs (Sprint 3 hi-fi mockups)
 
 **Design rationale:** Keep organization structure easy to scan and maintain with distinct department and job directories, visible active/inactive status, and employee counts. Job screens intentionally omit salary details; those belong to permission-controlled employee history.
 
@@ -93,7 +115,7 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 
 **Suggested shadcn/ui components:** Tabs, Card, Input, Select, Table, Badge, Button, Dialog, and AlertDialog. The current project does not include shadcn/ui, so the wireframe uses the existing React and Tailwind component patterns rather than adding dependencies.
 
-### Human Resources — Employees and Profile (Sprint 3 wireframes)
+### Human Resources — Employees and Profile (Sprint 3 hi-fi mockups)
 
 **Design rationale:** Keep the employee directory focused on operational details, and make the two different HR states explicit: record status indicates soft deletion, while a separation date indicates that employment ended. Do not collect unrelated personal data or expose salary details in the profile. Sample hire dates and activity stamps are illustrative preview data.
 
@@ -103,7 +125,7 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 
 **Suggested shadcn/ui components:** Tabs, Card, Input, Select, Table, Badge, Button, Dialog, and AlertDialog. The current project does not include shadcn/ui, so the wireframe uses the existing React and Tailwind component patterns rather than adding dependencies.
 
-### Human Resources — Job History Timeline (Sprint 3 wireframe)
+### Human Resources — Job History Timeline (Sprint 3 hi-fi mockup)
 
 **Design rationale:** Present each effective-dated job-history row as a chronological event, with the current assignment easy to identify. Job title, department, and salary belong to the same history record; repeated titles can still represent a compensation change. Timeline dates and salary values are illustrative preview data, not real compensation records.
 
@@ -171,6 +193,7 @@ Before production use:
 - Verify Superadmin/Admin can view history and salary; User without View Job History sees only the restricted state, then grant Alex the right and confirm the User preview shows active history without status/stamps.
 - Verify timeline manager metadata is hidden for User, and the empty-history state retains the profile layout.
 - At phone width, verify the HR tables scroll inside their own container without causing page-level horizontal overflow; confirm job catalog rows do not expose salary data.
+- At 1280px and 390px widths, confirm the Sprint 3 HR title, summary cards, controls, profile, and timeline preserve their intended hierarchy and readable spacing.
 - Search/filter customers; open a profile; add and edit a customer; verify editing an inactive customer preserves its status and that Deactivate/Restore updates the directory.
 - Search customers with no matches and confirm the empty state offers a clear-filter action. Submit a whitespace-only name and verify the inline error.
 - Search/filter products; add and edit a product; verify Deactivate/Restore and read-only User preview behavior.
