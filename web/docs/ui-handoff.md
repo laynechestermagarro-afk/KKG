@@ -8,10 +8,11 @@ This handoff covers the current high-fidelity UI for:
 - Registration: `/register`
 - Password recovery: `/forgot-password` and `/set-password`
 - Main dashboard: `/`
+- Customer directory and customer profile: select **Customers** in the application navigation
 - User management: select **User Management** in the application navigation
 - Rights editor: select **Manage rights** for an eligible account
 
-The authentication screens share `src/components/auth-layout.tsx`. The dashboard, user list, and rights editor are rendered from `src/app/page.tsx`.
+The authentication screens share `src/components/auth-layout.tsx`. The dashboard, customer directory/profile, user list, and rights editor are rendered from `src/app/page.tsx`.
 
 ## Visual system
 
@@ -59,6 +60,15 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 - The notification control opens an explicit empty state in the prototype; it is not connected to a notification service.
 - Recent orders remain horizontally scrollable at narrow widths.
 - Quick actions navigate to their corresponding workspace modules.
+
+### Customers
+
+- The directory summarizes total, active, and inactive customer records. Users see only the active-record count and cannot see management controls.
+- Search matches customer number, name, address, and payment terms; status filters switch between Active, Inactive, and All.
+- Customer profiles show the existing record fields: customer number, name, address, payment terms, status, and last activity.
+- Add/Edit uses an automatically assigned customer number, required name, optional business address, and payment terms. Editing preserves the current active/inactive status.
+- Deactivate moves a record to Inactive; Restore returns it to Active. These are demo-state changes and are lost on refresh.
+- Customer confirmation, empty, and error states remain part of the later Sprint 2 UIX task.
 
 ### User management
 
@@ -111,6 +121,7 @@ Before production use:
 - `npm run lint` and `npm run build` pass from `web/`.
 - Verify the four auth routes render at desktop and mobile widths; show/hide password controls work.
 - Verify dashboard actions open the correct module and the main navigation returns to Dashboard.
+- Search/filter customers; open a profile; add and edit a customer; verify editing an inactive customer preserves its status and that Deactivate/Restore updates the directory.
 - Search and each user status filter update the directory and counts.
 - Approve, block, and unblock update the demo row state.
 - In the rights editor, toggle one right, switch modules, and confirm the draft remains; save and reopen to confirm it persists for the page session.

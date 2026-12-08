@@ -62,6 +62,10 @@ function StatusBadge({ status }: { status: "Active" | "Inactive" }) {
   return <span className={`inline-flex rounded-full px-2 py-1 text-[9px] font-bold ${status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{status}</span>;
 }
 
+function getCustomerInitials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
+}
+
 export default function Home() {
   const router = useRouter();
   const [role, setRole] = useState<Role>("Superadmin");
@@ -71,6 +75,8 @@ export default function Home() {
   const [customerQuery, setCustomerQuery] = useState("");
   const [customerTab, setCustomerTab] = useState<"Active" | "Inactive" | "All">("Active");
   const [customerModal, setCustomerModal] = useState<Customer | null>(null);
+  const [customerDetails, setCustomerDetails] = useState<Customer | null>(null);
+  const [customerNotice, setCustomerNotice] = useState("");
   const [isAddingCustomer, setIsAddingCustomer] = useState(false);
   const [hrTab, setHrTab] = useState("Employees");
   const [rightsModal, setRightsModal] = useState<string | null>(null);
@@ -95,7 +101,7 @@ export default function Home() {
     { code: "C-001", name: "Acme Corporation", address: "123 Main St, Metro City", terms: "Net 30", status: "Active", stamp: "CREATED system 2026-10-01 9:00 AM" },
     { code: "C-002", name: "Globex Industries", address: "456 Oak Ave, Harbor Town", terms: "Net 45", status: "Active", stamp: "EDITED admin 2026-10-13 1:01 PM" },
     { code: "C-003", name: "Soylent LLC", address: "789 Pine Rd, Silicon Valley", terms: "COD", status: "Active", stamp: "CREATED system 2026-10-01 9:00 AM" },
-    { code: "C-004", name: "Initech", address: "200 Park Avenue, New York", terms: "Prepaid", status: "Inactive", stamp: "DELETED user2 2026-10-13 1:01 PM" },
+    { code: "C-004", name: "Initech", address: "200 Park Avenue, New York", terms: "Prepaid", status: "Inactive", stamp: "DEACTIVATED user2 2026-10-13 1:01 PM" },
   ]);
 
   const visibleItems = role === "Superadmin"
@@ -164,27 +170,32 @@ export default function Home() {
   function saveCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const editingCustomer = customerModal;
+    const editing = editingCustomer !== null;
     const record: Customer = {
       code: String(form.get("code")),
       name: String(form.get("name")),
       address: String(form.get("address")),
       terms: String(form.get("terms")),
-      status: "Active",
-      stamp: `${customerModal ? "EDITED" : "CREATED"} ${role === "Superadmin" ? "system" : "admin"} 2026-10-13 1:01 PM`,
+      status: customerModal?.status ?? "Active",
+      stamp: `${editing ? "EDITED" : "CREATED"} ${role === "Superadmin" ? "system" : "admin"} ${new Date().toLocaleString()}`,
     };
-    if (customerModal) {
-      setCustomers((current) => current.map((customer) => customer.code === customerModal.code ? record : customer));
+    if (editingCustomer) {
+      setCustomers((current) => current.map((customer) => customer.code === editingCustomer.code ? record : customer));
     } else {
       setCustomers((current) => [record, ...current]);
     }
     setCustomerModal(null);
     setIsAddingCustomer(false);
+    setCustomerNotice(`${record.name} was ${editing ? "updated" : "added"}.`);
   }
 
   function toggleCustomer(customer: Customer) {
+    const nextStatus = customer.status === "Active" ? "Inactive" : "Active";
     setCustomers((current) => current.map((item) => item.code === customer.code
-      ? { ...item, status: item.status === "Active" ? "Inactive" : "Active", stamp: `${item.status === "Active" ? "DELETED" : "RESTORED"} admin 2026-10-13 1:01 PM` }
+      ? { ...item, status: nextStatus, stamp: `${nextStatus === "Inactive" ? "DEACTIVATED" : "RESTORED"} admin ${new Date().toLocaleString()}` }
       : item));
+    setCustomerNotice(`${customer.name} was ${nextStatus === "Inactive" ? "deactivated" : "restored"}.`);
   }
 
   const kpis = [
@@ -246,20 +257,175 @@ export default function Home() {
   }
 
   function renderCustomers() {
+    const activeCount = customers.filter((customer) => customer.status === "Active").length;
+    const inactiveCount = customers.length - activeCount;
+    const counts = {
+      Active: activeCount,
+      Inactive: inactiveCount,
+      All: customers.length,
+    };
+    const summaryCards = role === "User"
+      ? [{ label: "Available customers", value: activeCount, detail: "Active records visible to your role" }]
+      : [
+          { label: "Total customers", value: customers.length, detail: "All customer records" },
+          { label: "Active", value: activeCount, detail: "Available for new transactions" },
+          { label: "Inactive", value: inactiveCount, detail: "Deactivated, retained records" },
+        ];
+
+    function closeCustomerDialogs() {
+      setCustomerModal(null);
+      setCustomerDetails(null);
+      setIsAddingCustomer(false);
+    }
+
     return (
-      <div className="p-4 md:p-7 max-w-[1500px] mx-auto">
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100">
-            <h1 className="text-[14px] font-bold text-slate-800">Customer Management</h1>
-            <button onClick={() => setIsAddingCustomer(true)} className="h-9 px-3.5 rounded-[9px] bg-[#2563eb] text-white text-[11px] font-bold shadow-[0_6px_16px_rgba(37,99,235,.18)] hover:bg-[#1d4ed8]">+ Add Customer</button>
+      <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Relationships / directory</p>
+            <h1 className="mt-1 text-[24px] font-bold tracking-[-.04em] text-slate-900">Customers</h1>
+            <p className="mt-1 text-[12px] text-slate-500">Keep customer records and payment terms clear and up to date.</p>
           </div>
-          <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-            {role !== "User" ? <div className="flex rounded-[9px] border border-slate-200 p-1">{(["Active","Inactive","All"] as const).map((tab) => { const count = tab === "All" ? customers.length : customers.filter((c) => c.status === tab).length; return <button key={tab} onClick={() => setCustomerTab(tab)} className={`h-7 px-3 rounded-[6px] text-[10px] font-bold ${customerTab === tab ? "bg-[#2563eb]/10 text-[#2563eb]" : "text-slate-500"}`}>{tab} <span className="ml-1 opacity-70">{count}</span></button>; })}</div> : <div />}
-            <input value={customerQuery} onChange={(event) => setCustomerQuery(event.target.value)} placeholder="Search customers..." className="h-8 w-full sm:w-56 rounded-md border border-slate-200 px-3 text-[11px] outline-none focus:border-blue-400" />
+          {role !== "User" && <button type="button" onClick={() => { setCustomerModal(null); setIsAddingCustomer(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[9px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_16px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+            <span aria-hidden="true" className="text-[16px] leading-none">+</span> Add customer
+          </button>}
+        </section>
+
+        {customerNotice && <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-[10px] border border-emerald-100 bg-emerald-50 px-4 py-3 text-[11px] text-emerald-800">
+          <span>{customerNotice}</span>
+          <button type="button" aria-label="Dismiss customer update" onClick={() => setCustomerNotice("")} className="flex h-7 w-7 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100">×</button>
+        </div>}
+
+        <section aria-label="Customer summary" className={`grid gap-3 ${summaryCards.length === 1 ? "grid-cols-1 sm:max-w-sm" : "grid-cols-1 sm:grid-cols-3"}`}>
+          {summaryCards.map((card, index) => <article key={card.label} className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+            <div className="flex items-center justify-between">
+              <p className="text-[10px] font-semibold text-slate-500">{card.label}</p>
+              <span className={`flex h-8 w-8 items-center justify-center rounded-[9px] ${index === 0 ? "bg-blue-50 text-blue-600" : index === 1 ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}><Icon name="users" size={15}/></span>
+            </div>
+            <p className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">{card.value}</p>
+            <p className="mt-1 text-[9px] text-slate-400">{card.detail}</p>
+          </article>)}
+        </section>
+
+        <section className="overflow-hidden rounded-[13px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+          <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <h2 className="text-[13px] font-bold text-slate-800">Customer directory</h2>
+              <p className="mt-1 text-[10px] text-slate-400">Search records by customer name, number, address, or payment terms.</p>
+            </div>
+            <label className="relative block w-full lg:max-w-[320px]">
+              <span className="sr-only">Search customers</span>
+              <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input aria-label="Search customers" value={customerQuery} onChange={(event) => setCustomerQuery(event.target.value)} placeholder="Search customers..." className="h-10 w-full rounded-[9px] border border-slate-200 bg-white pl-9 pr-3 text-[12px] text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+            </label>
           </div>
-          <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left"><thead><tr className="h-10 bg-slate-50 text-[9px] uppercase tracking-[0.08em] text-slate-400"><th className="px-5">Customer No.</th><th className="px-3">Customer Name</th><th className="px-3">Address</th><th className="px-3">Pay Terms</th>{role !== "User" && <><th className="px-3">Status</th><th className="px-3">Stamp</th></>}<th className="px-5">Actions</th></tr></thead><tbody>{visibleCustomers.map((customer) => <tr key={customer.code} className={`h-[58px] border-t border-slate-100 text-[11px] ${customer.status === "Inactive" ? "bg-slate-50 text-slate-400" : ""}`}><td className="px-5 font-bold text-slate-600">{customer.code}</td><td className="px-3 font-semibold">{customer.name}</td><td className="px-3 text-slate-500">{customer.address}</td><td className="px-3 text-slate-500">{customer.terms}</td>{role !== "User" && <><td className="px-3"><StatusBadge status={customer.status}/></td><td className="px-3 max-w-40 text-[9px] leading-4 text-slate-400">{customer.stamp}</td></>}<td className="px-5"><div className="flex gap-2"><button onClick={() => setCustomerModal(customer)} className="font-bold text-[#2f73df]">Edit</button>{role !== "User" && <button onClick={() => toggleCustomer(customer)} className={`font-bold ${customer.status === "Active" ? "text-red-500" : "text-emerald-600"}`}>{customer.status === "Active" ? "Delete" : "Restore"}</button>}</div></td></tr>)}</tbody></table></div>
-        </div>
-        {(customerModal || isAddingCustomer) && <div className="fixed inset-0 z-50 bg-slate-950/35 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) { setCustomerModal(null); setIsAddingCustomer(false); } }}><form onSubmit={saveCustomer} className="w-full max-w-md rounded-lg bg-white shadow-xl border border-slate-200"><div className="h-14 px-5 border-b border-slate-100 flex items-center justify-between"><h2 className="text-[13px] font-bold">{customerModal ? "Edit Customer" : "Add Customer"}</h2><button type="button" onClick={() => { setCustomerModal(null); setIsAddingCustomer(false); }} className="text-slate-400">x</button></div><div className="p-5 grid grid-cols-1 gap-4"><label className="text-[10px] font-bold text-slate-500">Customer No.<input name="code" required defaultValue={customerModal?.code ?? `C-${String(customers.length + 1).padStart(3,"0")}`} disabled={!!customerModal} className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-[11px] disabled:bg-slate-50"/></label><label className="text-[10px] font-bold text-slate-500">Customer Name<input name="name" required defaultValue={customerModal?.name} className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-[11px]"/></label><label className="text-[10px] font-bold text-slate-500">Address<input name="address" defaultValue={customerModal?.address} className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-[11px]"/></label><label className="text-[10px] font-bold text-slate-500">Payment Terms<select name="terms" defaultValue={customerModal?.terms ?? "Net 30"} className="mt-1 h-9 w-full rounded-md border border-slate-200 px-3 text-[11px]"><option>Net 30</option><option>Net 45</option><option>COD</option><option>Prepaid</option></select></label></div><div className="h-14 px-5 border-t border-slate-100 flex items-center justify-end gap-2"><button type="button" onClick={() => { setCustomerModal(null); setIsAddingCustomer(false); }} className="h-8 px-3 rounded-md border border-slate-200 text-[11px] font-bold text-slate-500">Cancel</button><button type="submit" className="h-8 px-4 rounded-md bg-[#2f73df] text-white text-[11px] font-bold">Save</button></div></form></div>}
+
+          <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            {role !== "User" ? <div role="group" aria-label="Filter customers by status" className="flex w-fit rounded-[9px] border border-slate-200 p-1">
+              {(["Active", "Inactive", "All"] as const).map((tab) => <button key={tab} type="button" aria-pressed={customerTab === tab} onClick={() => setCustomerTab(tab)} className={`h-8 rounded-[6px] px-3 text-[10px] font-bold transition ${customerTab === tab ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
+                {tab}<span className="ml-1.5 rounded-full bg-white/80 px-1.5 py-0.5 text-[9px]">{counts[tab]}</span>
+              </button>)}
+            </div> : <p className="text-[10px] font-semibold text-slate-500">Showing active customer records</p>}
+            <p className="text-[10px] text-slate-400">Showing <strong className="text-slate-700">{visibleCustomers.length}</strong> of {role === "User" ? activeCount : customerTab === "All" ? customers.length : counts[customerTab]}</p>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] text-left">
+              <thead><tr className="h-10 bg-[#f8fafc] text-[8px] font-bold uppercase tracking-[.1em] text-slate-400">
+                <th scope="col" className="px-5">Customer</th>
+                <th scope="col" className="px-3">Business address</th>
+                <th scope="col" className="px-3">Payment terms</th>
+                {role !== "User" && <><th scope="col" className="px-3">Status</th><th scope="col" className="px-3">Last activity</th></>}
+                <th scope="col" className="px-5 text-right">Actions</th>
+              </tr></thead>
+              <tbody>
+                {visibleCustomers.map((customer) => <tr key={customer.code} className={`h-[68px] border-t border-slate-100 text-[11px] transition hover:bg-slate-50/60 ${customer.status === "Inactive" ? "bg-slate-50/60" : ""}`}>
+                  <td className="px-5">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[9px] font-bold text-[#1d4ed8]">{getCustomerInitials(customer.name)}</span>
+                      <span><span className="block font-semibold text-slate-800">{customer.name}</span><span className="mt-0.5 block text-[9px] text-slate-400">{customer.code}</span></span>
+                    </div>
+                  </td>
+                  <td className="max-w-[260px] px-3 text-slate-500"><span className="block truncate">{customer.address || "No address on file"}</span></td>
+                  <td className="px-3"><span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-semibold text-slate-600">{customer.terms}</span></td>
+                  {role !== "User" && <><td className="px-3"><StatusBadge status={customer.status}/></td><td className="max-w-[200px] px-3 text-[9px] leading-4 text-slate-400">{customer.stamp}</td></>}
+                  <td className="px-5">
+                    <div className="flex items-center justify-end gap-1">
+                      <button type="button" aria-label={`View ${customer.name}`} onClick={() => setCustomerDetails(customer)} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">View</button>
+                      {role !== "User" && <>
+                        <button type="button" aria-label={`Edit ${customer.name}`} onClick={() => setCustomerModal(customer)} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>
+                        <button type="button" aria-label={`${customer.status === "Active" ? "Deactivate" : "Restore"} ${customer.name}`} onClick={() => toggleCustomer(customer)} className={`rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${customer.status === "Active" ? "text-rose-600 hover:bg-rose-50" : "text-emerald-700 hover:bg-emerald-50"}`}>{customer.status === "Active" ? "Deactivate" : "Restore"}</button>
+                      </>}
+                    </div>
+                  </td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {(customerModal || isAddingCustomer) && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) closeCustomerDialogs(); }} onKeyDown={(event) => { if (event.key === "Escape") closeCustomerDialogs(); }}>
+          <form key={customerModal?.code ?? "new-customer"} role="dialog" aria-modal="true" aria-labelledby="customer-form-title" onSubmit={saveCustomer} className="max-h-[92vh] w-full max-w-[560px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+            <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
+              <div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">{customerModal ? "Update customer record" : "New customer record"}</p><h2 id="customer-form-title" className="mt-1 text-[17px] font-bold tracking-tight text-slate-900">{customerModal ? "Edit customer" : "Add customer"}</h2><p className="mt-1 text-[10px] text-slate-500">Maintain the core account and payment information.</p></div>
+              <button type="button" aria-label="Close customer form" onClick={closeCustomerDialogs} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button>
+            </header>
+            <div className="space-y-4 px-5 py-5 sm:px-6">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="text-[11px] font-semibold text-slate-700">Customer number
+                  <input name="code" readOnly value={customerModal?.code ?? `C-${String(customers.length + 1).padStart(3, "0")}`} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[12px] text-slate-600 outline-none"/>
+                  <span className="mt-1 block text-[9px] font-normal text-slate-400">Assigned automatically and cannot be changed.</span>
+                </label>
+                <label className="text-[11px] font-semibold text-slate-700">Payment terms
+                  <select name="terms" defaultValue={customerModal?.terms ?? "Net 30"} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[12px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"><option>Net 30</option><option>Net 45</option><option>COD</option><option>Prepaid</option></select>
+                </label>
+                <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">Customer name
+                  <input name="name" required autoFocus defaultValue={customerModal?.name ?? ""} placeholder="Enter registered customer name" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                </label>
+                <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">Business address <span className="font-normal text-slate-400">(optional)</span>
+                  <textarea name="address" rows={3} defaultValue={customerModal?.address ?? ""} placeholder="Street, city, region" className="mt-1.5 w-full resize-y rounded-[8px] border border-slate-200 px-3 py-2.5 text-[12px] leading-5 text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                </label>
+              </div>
+            </div>
+            <footer className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
+              <p className="text-[9px] text-slate-400">Changes are stored in this preview only.</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={closeCustomerDialogs} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button>
+                <button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[10px] font-bold text-white transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">{customerModal ? "Save changes" : "Create customer"}</button>
+              </div>
+            </footer>
+          </form>
+        </div>}
+
+        {customerDetails && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) closeCustomerDialogs(); }} onKeyDown={(event) => { if (event.key === "Escape") closeCustomerDialogs(); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="customer-profile-title" className="max-h-[92vh] w-full max-w-[620px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+            <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-blue-50 text-[11px] font-bold text-[#1d4ed8]">{getCustomerInitials(customerDetails.name)}</span>
+                <div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Customer profile · {customerDetails.code}</p><h2 id="customer-profile-title" className="mt-1 text-[17px] font-bold text-slate-900">{customerDetails.name}</h2></div>
+              </div>
+              <button type="button" aria-label="Close customer profile" autoFocus onClick={closeCustomerDialogs} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button>
+            </header>
+            <div className="space-y-4 p-5 sm:p-6">
+              <div className="flex items-center justify-between rounded-[10px] border border-slate-200 bg-slate-50/70 px-4 py-3">
+                <span><span className="block text-[9px] font-semibold uppercase tracking-wide text-slate-400">Account status</span><span className="mt-1 block"><StatusBadge status={customerDetails.status}/></span></span>
+                <span className="text-right"><span className="block text-[9px] font-semibold uppercase tracking-wide text-slate-400">Payment terms</span><span className="mt-1 block text-[12px] font-semibold text-slate-800">{customerDetails.terms}</span></span>
+              </div>
+              <section className="rounded-[10px] border border-slate-200 p-4">
+                <h3 className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Business address</h3>
+                <p className="mt-2 text-[12px] leading-5 text-slate-700">{customerDetails.address || "No address on file."}</p>
+              </section>
+              <section className="rounded-[10px] border border-slate-200 p-4">
+                <h3 className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Record activity</h3>
+                <p className="mt-2 text-[11px] leading-5 text-slate-600">{customerDetails.stamp}</p>
+              </section>
+            </div>
+            <footer className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
+              <button type="button" onClick={closeCustomerDialogs} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50">Close</button>
+              {role !== "User" && <button type="button" onClick={() => { setCustomerModal(customerDetails); setCustomerDetails(null); }} className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[10px] font-bold text-white transition hover:bg-[#1d4ed8]">Edit customer</button>}
+            </footer>
+          </section>
+        </div>}
       </div>
     );
   }
