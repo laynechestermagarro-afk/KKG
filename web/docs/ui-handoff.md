@@ -13,7 +13,7 @@ This handoff covers the current high-fidelity UI for:
 - User management: select **User Management** in the application navigation
 - Rights editor: select **Manage rights** for an eligible account
 
-The authentication screens share `src/components/auth-layout.tsx`. The dashboard, customer directory/profile, user list, and rights editor are rendered from `src/app/page.tsx`.
+The authentication screens share `src/components/auth-layout.tsx`. The dashboard, customer directory/profile, product catalog/price history, user list, and rights editor are rendered from `src/app/page.tsx`.
 
 ## Visual system
 
@@ -29,6 +29,18 @@ The authentication screens share `src/components/auth-layout.tsx`. The dashboard
 | Typography | Geist Sans | Global product typography |
 
 Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius, subtle borders, and restrained shadows. Primary controls need visible keyboard focus; avoid using color alone to communicate status.
+
+## Sprint 2 high-fidelity mockup map
+
+The Sprint 2 high-fidelity mockups are interactive screens in `src/app/page.tsx`. Their layout and controls are intended for implementation review; record changes remain client-side preview state until persistence work is completed.
+
+| Screen | Entry point | Mockup and handoff behavior |
+| --- | --- | --- |
+| Customer directory | **Customers** in the sidebar | Summary cards, searchable status-filtered directory, profile dialog, and Add/Edit dialog. The profile uses only the existing customer fields; management actions are unavailable in the User preview role. |
+| Product catalog | **Products** in the sidebar or dashboard quick action | Summary cards, searchable status-filtered catalog, current price and effective date, automatic product code, and Add/Edit dialog. Products with no current price are called out directly in the row and summary. |
+| Price history | **Price history** on a product row | Product-specific current-price summary and date-ordered timeline. Add/Edit collects amount and effective date; future prices are labeled Scheduled and do not replace the current price until effective. |
+
+On narrow screens, catalog tables scroll within their own container rather than widening the page. Dialogs fit the viewport and scroll internally as needed. The product and price examples are fixtures; changes reset on refresh. The deletion-confirmation treatment belongs to the later Sprint 2 UIX state task.
 
 ## Screen behavior
 
