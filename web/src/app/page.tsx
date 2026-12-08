@@ -67,6 +67,7 @@ export default function Home() {
   const [role, setRole] = useState<Role>("Superadmin");
   const [activeModule, setActiveModule] = useState<ModuleName>("Dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [customerQuery, setCustomerQuery] = useState("");
   const [customerTab, setCustomerTab] = useState<"Active" | "Inactive" | "All">("Active");
   const [customerModal, setCustomerModal] = useState<Customer | null>(null);
@@ -157,6 +158,7 @@ export default function Home() {
   function selectModule(module: ModuleName) {
     setActiveModule(module);
     setSidebarOpen(false);
+    setNotificationsOpen(false);
   }
 
   function saveCustomer(event: FormEvent<HTMLFormElement>) {
@@ -431,7 +433,22 @@ export default function Home() {
       </aside>
       {sidebarOpen && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-slate-950/30 lg:hidden" onClick={() => setSidebarOpen(false)} />}
       <section className="lg:ml-[236px] min-h-screen">
-        <header className="h-[76px] bg-white/95 backdrop-blur border-b border-[#eceef3] px-5 md:px-8 flex items-center justify-between"><div className="flex items-center gap-3"><button aria-label="Open navigation" className="lg:hidden w-9 h-9 rounded-[9px] border border-slate-200 flex items-center justify-center" onClick={() => setSidebarOpen(true)}><Icon name="grid" size={16}/></button><div><div className="text-[9px] uppercase tracking-[0.18em] text-slate-400 font-bold">Workspace</div><div className="text-[14px] font-bold text-slate-800 mt-0.5">{activeModule}</div></div></div><div className="flex items-center gap-3"><button aria-label="Notifications" className="w-9 h-9 rounded-full border border-[#eceef3] text-slate-500 flex items-center justify-center hover:bg-slate-50"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></button><select value={role} onChange={(event) => { setRole(event.target.value as Role); if (event.target.value === "User" && activeModule === "System Settings") setActiveModule("Dashboard"); }} className="hidden sm:block h-9 rounded-[9px] border border-[#e8eaf0] bg-white px-2.5 text-[11px] font-semibold text-slate-600 outline-none"><option>Superadmin</option><option>Admin</option><option>User</option></select><button title="Sign out" aria-label="Sign out" onClick={() => { localStorage.removeItem("hope_session"); router.push("/login"); }} className="w-10 h-10 rounded-full bg-[#dbeafe] text-[#1d4ed8] ring-4 ring-[#f6f8fb] flex items-center justify-center text-[11px] font-bold">AR</button></div></header>
+        <header className="flex h-[76px] items-center justify-between border-b border-[#eceef3] bg-white/95 px-5 backdrop-blur md:px-8">
+          <div className="flex items-center gap-3">
+            <button type="button" aria-label="Open navigation" className="flex h-9 w-9 items-center justify-center rounded-[9px] border border-slate-200 lg:hidden" onClick={() => setSidebarOpen(true)}><Icon name="grid" size={16}/></button>
+            <div><div className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400">Workspace</div><div className="mt-0.5 text-[14px] font-bold text-slate-800">{activeModule}</div></div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="relative">
+              <button type="button" aria-label="Notifications" aria-expanded={notificationsOpen} aria-controls="notifications-panel" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eceef3] text-slate-500 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400" onClick={() => setNotificationsOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Escape") setNotificationsOpen(false); }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              </button>
+              <div id="notifications-panel" role="status" aria-live="polite" hidden={!notificationsOpen} className="absolute right-0 top-full z-20 mt-2 w-72 rounded-[12px] border border-slate-200 bg-white p-4 shadow-xl"><p className="text-[12px] font-bold text-slate-800">Notifications</p><p className="mt-2 text-[11px] font-semibold text-slate-700">You&apos;re all caught up</p><p className="mt-1 text-[10px] leading-4 text-slate-500">There are no new notifications in this preview.</p></div>
+            </div>
+            <select aria-label="Preview role" value={role} onChange={(event) => { setRole(event.target.value as Role); if (event.target.value === "User" && activeModule === "System Settings") setActiveModule("Dashboard"); }} className="hidden h-9 rounded-[9px] border border-[#e8eaf0] bg-white px-2.5 text-[11px] font-semibold text-slate-600 outline-none sm:block"><option>Superadmin</option><option>Admin</option><option>User</option></select>
+            <button type="button" title="Sign out" aria-label="Sign out" onClick={() => { localStorage.removeItem("hope_session"); router.push("/login"); }} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#dbeafe] text-[11px] font-bold text-[#1d4ed8] ring-4 ring-[#f6f8fb]">AR</button>
+          </div>
+        </header>
         {activeModule === "Dashboard" ? renderDashboard() : activeModule === "Customers" ? renderCustomers() : renderSimpleModule()}
       </section>
     </main>

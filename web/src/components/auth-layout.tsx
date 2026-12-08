@@ -84,20 +84,20 @@ type AuthFieldProps = {
 export function AuthField({ name, label, type, autoComplete, placeholder, minLength, hint, trailing }: AuthFieldProps) {
   return (
     <div>
-      <label htmlFor={name} className="mb-1.5 block text-[10px] font-semibold text-slate-700">{label}</label>
+      <label htmlFor={name} className="mb-1.5 block text-[12px] font-semibold text-slate-700">{label}</label>
       <div className="relative">
         <svg aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{fieldIcons[type === "email" ? "email" : type === "password" ? "password" : "name"]}</svg>
-        <input id={name} name={name} type={type} autoComplete={autoComplete} placeholder={placeholder} minLength={minLength} required aria-describedby={hint ? `${name}-hint` : undefined} className={`h-12 w-full rounded-[11px] border border-slate-200 bg-white pl-10 pr-12 text-[12px] text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,.03)] outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70 ${hint ? "mb-1" : ""}`}/>
+        <input id={name} name={name} type={type} autoComplete={autoComplete} placeholder={placeholder} minLength={minLength} required aria-describedby={hint ? `${name}-hint` : undefined} className={`h-12 w-full rounded-[11px] border border-slate-200 bg-white pl-10 pr-12 text-base text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,.03)] outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70 sm:text-sm ${hint ? "mb-1" : ""}`}/>
         {trailing && <span className="absolute right-2 top-1/2 -translate-y-1/2">{trailing}</span>}
       </div>
-      {hint && <p id={`${name}-hint`} className="mt-1.5 text-[9px] text-slate-400">{hint}</p>}
+      {hint && <p id={`${name}-hint`} className="mt-1.5 text-[11px] text-slate-400">{hint}</p>}
     </div>
   );
 }
 
 export function PasswordToggle({ visible, onToggle }: { visible: boolean; onToggle: () => void }) {
   return (
-    <button type="button" onClick={onToggle} aria-label={visible ? "Hide password" : "Show password"} className="flex h-8 w-8 items-center justify-center rounded-[7px] text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+    <button type="button" onClick={onToggle} aria-label={visible ? "Hide password" : "Show password"} className="flex h-10 w-10 items-center justify-center rounded-[7px] text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
       <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{visible ? <><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c5.5 0 9 7 9 7a14.5 14.5 0 0 1-3.1 3.8"/><path d="M6.2 6.2C3.9 7.8 3 12 3 12s3.5 7 9 7a9.9 9.9 0 0 0 3-.5"/></> : <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></>}</svg>
     </button>
   );
