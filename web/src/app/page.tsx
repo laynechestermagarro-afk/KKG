@@ -37,6 +37,11 @@ type PriceEntry = {
   effectiveDate: string;
 };
 
+type DeleteConfirmation =
+  | { kind: "customer"; customer: Customer }
+  | { kind: "product"; product: Product }
+  | { kind: "price"; entry: PriceEntry; productName: string };
+
 
 const navItems: { label: ModuleName; icon: string }[] = [
   { label: "Dashboard", icon: "grid" },
@@ -91,6 +96,7 @@ export default function Home() {
   const [customerModal, setCustomerModal] = useState<Customer | null>(null);
   const [customerDetails, setCustomerDetails] = useState<Customer | null>(null);
   const [customerNotice, setCustomerNotice] = useState("");
+  const [customerFormError, setCustomerFormError] = useState("");
   const [isAddingCustomer, setIsAddingCustomer] = useState(false);
   const [productQuery, setProductQuery] = useState("");
   const [productTab, setProductTab] = useState<"Active" | "Inactive" | "All">("Active");
@@ -99,8 +105,10 @@ export default function Home() {
   const [priceHistoryProduct, setPriceHistoryProduct] = useState<Product | null>(null);
   const [priceForm, setPriceForm] = useState<{ productCode: string; entry: PriceEntry | null } | null>(null);
   const [priceFormError, setPriceFormError] = useState("");
+  const [productFormError, setProductFormError] = useState("");
   const [productNotice, setProductNotice] = useState("");
   const [priceNotice, setPriceNotice] = useState("");
+  const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
   const [hrTab, setHrTab] = useState("Employees");
   const [rightsModal, setRightsModal] = useState<string | null>(null);
   const [rightsModule, setRightsModule] = useState("Customer");
@@ -213,10 +221,15 @@ export default function Home() {
     const form = new FormData(event.currentTarget);
     const editingCustomer = customerModal;
     const editing = editingCustomer !== null;
+    const name = String(form.get("name")).trim();
+    if (!name) {
+      setCustomerFormError("Enter a customer name before saving.");
+      return;
+    }
     const record: Customer = {
       code: String(form.get("code")),
-      name: String(form.get("name")),
-      address: String(form.get("address")),
+      name,
+      address: String(form.get("address")).trim(),
       terms: String(form.get("terms")),
       status: customerModal?.status ?? "Active",
       stamp: `${editing ? "EDITED" : "CREATED"} ${role === "Superadmin" ? "system" : "admin"} ${new Date().toLocaleString()}`,
@@ -228,6 +241,7 @@ export default function Home() {
     }
     setCustomerModal(null);
     setIsAddingCustomer(false);
+    setCustomerFormError("");
     setCustomerNotice(`${record.name} was ${editing ? "updated" : "added"}.`);
   }
 
@@ -243,14 +257,20 @@ export default function Home() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const editingProduct = productModal;
+    const description = String(form.get("description")).trim();
+    const unit = String(form.get("unit")).trim();
+    if (!description || !unit) {
+      setProductFormError(!description ? "Enter a product description before saving." : "Enter a unit of measure before saving.");
+      return;
+    }
     const nextNumber = products.reduce((highest, product) => {
       const number = Number(product.code.match(/\d+$/)?.[0] ?? 0);
       return Math.max(highest, number);
     }, 0) + 1;
     const record: Product = {
       code: editingProduct?.code ?? `P-${String(nextNumber).padStart(3, "0")}`,
-      description: String(form.get("description")).trim(),
-      unit: String(form.get("unit")).trim(),
+      description,
+      unit,
       status: editingProduct?.status ?? "Active",
     };
     setProducts((current) => editingProduct
@@ -258,6 +278,7 @@ export default function Home() {
       : [record, ...current]);
     setProductModal(null);
     setIsAddingProduct(false);
+    setProductFormError("");
     setProductNotice(`${record.code} ${editingProduct ? "was updated" : "was added"}.`);
   }
 
@@ -301,6 +322,47 @@ export default function Home() {
   function deletePrice(entry: PriceEntry) {
     setPriceEntries((current) => current.filter((item) => item.id !== entry.id));
     setPriceNotice(`Price effective ${entry.effectiveDate} was deleted.`);
+  }
+
+  function confirmPendingDelete() {
+    if (!deleteConfirmation) return;
+    if (deleteConfirmation.kind === "customer") toggleCustomer(deleteConfirmation.customer);
+    if (deleteConfirmation.kind === "product") toggleProduct(deleteConfirmation.product);
+    if (deleteConfirmation.kind === "price") deletePrice(deleteConfirmation.entry);
+    setDeleteConfirmation(null);
+  }
+
+  function renderDeleteConfirmation() {
+    if (!deleteConfirmation) return null;
+    const isPrice = deleteConfirmation.kind === "price";
+    const isCustomer = deleteConfirmation.kind === "customer";
+    const subject = isCustomer
+      ? deleteConfirmation.customer.name
+      : deleteConfirmation.kind === "product"
+        ? deleteConfirmation.product.description
+        : `${deleteConfirmation.productName} · ${deleteConfirmation.entry.effectiveDate}`;
+    const title = isPrice
+      ? "Delete this price record?"
+      : `Deactivate ${isCustomer ? "customer" : "product"}?`;
+
+    return (
+      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeleteConfirmation(null); }} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setDeleteConfirmation(null); } }}>
+        <section role="alertdialog" aria-modal="true" aria-labelledby="delete-confirmation-title" aria-describedby="delete-confirmation-description" className="w-full max-w-[440px] overflow-hidden rounded-[15px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.32)]">
+          <div className="p-5 sm:p-6">
+            <span className={`flex h-10 w-10 items-center justify-center rounded-full ${isPrice ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-700"}`}><Icon name={isPrice ? "settings" : "shield"} size={17}/></span>
+            <h2 id="delete-confirmation-title" className="mt-4 text-[15px] font-bold text-slate-900">{title}</h2>
+            <p className="mt-2 text-[10px] leading-5 text-slate-600"><strong className="text-slate-800">{subject}</strong></p>
+            <p id="delete-confirmation-description" className="mt-1 text-[9px] leading-5 text-slate-500">{isPrice
+              ? "This permanently removes the price from the preview. If it is the current price, the previous effective price will become current."
+              : "This removes the record from active lists. The record and its history are retained, and an administrator can restore it later."}</p>
+          </div>
+          <footer className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
+            <button type="button" autoFocus onClick={() => setDeleteConfirmation(null)} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">Cancel</button>
+            <button type="button" onClick={confirmPendingDelete} className={`h-9 rounded-[8px] px-4 text-[9px] font-bold text-white transition focus-visible:outline-none focus-visible:ring-4 ${isPrice ? "bg-rose-600 hover:bg-rose-700 focus-visible:ring-rose-200" : "bg-amber-600 hover:bg-amber-700 focus-visible:ring-amber-200"}`}>{isPrice ? "Delete price record" : "Confirm deactivation"}</button>
+          </footer>
+        </section>
+      </div>
+    );
   }
 
   const kpis = [
@@ -381,6 +443,7 @@ export default function Home() {
       setCustomerModal(null);
       setCustomerDetails(null);
       setIsAddingCustomer(false);
+      setCustomerFormError("");
     }
 
     return (
@@ -391,7 +454,7 @@ export default function Home() {
             <h1 className="mt-1 text-[24px] font-bold tracking-[-.04em] text-slate-900">Customers</h1>
             <p className="mt-1 text-[12px] text-slate-500">Keep customer records and payment terms clear and up to date.</p>
           </div>
-          {role !== "User" && <button type="button" onClick={() => { setCustomerModal(null); setIsAddingCustomer(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[9px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_16px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+          {role !== "User" && <button type="button" onClick={() => { setCustomerFormError(""); setCustomerModal(null); setIsAddingCustomer(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[9px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_16px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
             <span aria-hidden="true" className="text-[16px] leading-none">+</span> Add customer
           </button>}
         </section>
@@ -435,6 +498,7 @@ export default function Home() {
           </div>
 
           <div className="overflow-x-auto">
+            {visibleCustomers.length > 0 ? (
             <table className="w-full min-w-[900px] text-left">
               <thead><tr className="h-10 bg-[#f8fafc] text-[8px] font-bold uppercase tracking-[.1em] text-slate-400">
                 <th scope="col" className="px-5">Customer</th>
@@ -458,14 +522,24 @@ export default function Home() {
                     <div className="flex items-center justify-end gap-1">
                       <button type="button" aria-label={`View ${customer.name}`} onClick={() => setCustomerDetails(customer)} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">View</button>
                       {role !== "User" && <>
-                        <button type="button" aria-label={`Edit ${customer.name}`} onClick={() => setCustomerModal(customer)} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>
-                        <button type="button" aria-label={`${customer.status === "Active" ? "Deactivate" : "Restore"} ${customer.name}`} onClick={() => toggleCustomer(customer)} className={`rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${customer.status === "Active" ? "text-rose-600 hover:bg-rose-50" : "text-emerald-700 hover:bg-emerald-50"}`}>{customer.status === "Active" ? "Deactivate" : "Restore"}</button>
+                        <button type="button" aria-label={`Edit ${customer.name}`} onClick={() => { setCustomerFormError(""); setCustomerModal(customer); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>
+                        <button type="button" aria-label={`${customer.status === "Active" ? "Deactivate" : "Restore"} ${customer.name}`} onClick={() => customer.status === "Active" ? setDeleteConfirmation({ kind: "customer", customer }) : toggleCustomer(customer)} className={`rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${customer.status === "Active" ? "text-rose-600 hover:bg-rose-50" : "text-emerald-700 hover:bg-emerald-50"}`}>{customer.status === "Active" ? "Deactivate" : "Restore"}</button>
                       </>}
                     </div>
                   </td>
                 </tr>)}
               </tbody>
             </table>
+            ) : (
+              <div className="px-5 py-12 text-center">
+                <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400"><Icon name="users" size={17}/></span>
+                <p className="mt-3 text-[11px] font-semibold text-slate-800">{customers.length === 0 ? "No customer records yet" : role === "User" && activeCount === 0 ? "No active customers available" : customerQuery.trim() ? "No customers match your search" : `No ${customerTab.toLowerCase()} customers`}</p>
+                <p className="mt-1 text-[9px] text-slate-500">{customers.length === 0 ? "Add a customer to start your directory." : role === "User" && activeCount === 0 ? "There are no active customer records available in this preview." : customerQuery.trim() ? "Try another name, number, address, or payment term." : "Adjust the status filter to see other customer records."}</p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {customers.length === 0 && role !== "User" ? <button type="button" onClick={() => { setCustomerFormError(""); setIsAddingCustomer(true); }} className="h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first customer</button> : customerQuery.trim() || (role !== "User" && customerTab !== "All") ? <button type="button" onClick={() => { setCustomerQuery(""); setCustomerTab("All"); }} className="h-8 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search and filters</button> : null}
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
@@ -476,6 +550,7 @@ export default function Home() {
               <button type="button" aria-label="Close customer form" onClick={closeCustomerDialogs} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button>
             </header>
             <div className="space-y-4 px-5 py-5 sm:px-6">
+              {customerFormError && <p role="alert" className="rounded-[8px] border border-rose-100 bg-rose-50 px-3 py-2 text-[9px] font-medium text-rose-700">{customerFormError}</p>}
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="text-[11px] font-semibold text-slate-700">Customer number
                   <input name="code" readOnly value={customerModal?.code ?? `C-${String(customers.length + 1).padStart(3, "0")}`} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[12px] text-slate-600 outline-none"/>
@@ -485,7 +560,7 @@ export default function Home() {
                   <select name="terms" defaultValue={customerModal?.terms ?? "Net 30"} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[12px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"><option>Net 30</option><option>Net 45</option><option>COD</option><option>Prepaid</option></select>
                 </label>
                 <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">Customer name
-                  <input name="name" required autoFocus defaultValue={customerModal?.name ?? ""} placeholder="Enter registered customer name" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                  <input name="name" required autoFocus defaultValue={customerModal?.name ?? ""} onChange={() => setCustomerFormError("")} placeholder="Enter registered customer name" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
                 </label>
                 <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">Business address <span className="font-normal text-slate-400">(optional)</span>
                   <textarea name="address" rows={3} defaultValue={customerModal?.address ?? ""} placeholder="Street, city, region" className="mt-1.5 w-full resize-y rounded-[8px] border border-slate-200 px-3 py-2.5 text-[12px] leading-5 text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
@@ -527,10 +602,11 @@ export default function Home() {
             </div>
             <footer className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
               <button type="button" onClick={closeCustomerDialogs} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50">Close</button>
-              {role !== "User" && <button type="button" onClick={() => { setCustomerModal(customerDetails); setCustomerDetails(null); }} className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[10px] font-bold text-white transition hover:bg-[#1d4ed8]">Edit customer</button>}
+              {role !== "User" && <button type="button" onClick={() => { setCustomerFormError(""); setCustomerModal(customerDetails); setCustomerDetails(null); }} className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[10px] font-bold text-white transition hover:bg-[#1d4ed8]">Edit customer</button>}
             </footer>
           </section>
         </div>}
+        {renderDeleteConfirmation()}
       </div>
     );
   }
@@ -562,7 +638,7 @@ export default function Home() {
             <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Products</h1>
             <p className="mt-1 text-[11px] text-slate-500">Manage product details and review prices by effective date.</p>
           </div>
-          {role !== "User" && <button type="button" onClick={() => { setProductModal(null); setIsAddingProduct(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8]">
+          {role !== "User" && <button type="button" onClick={() => { setProductFormError(""); setProductModal(null); setIsAddingProduct(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8]">
             <span aria-hidden="true" className="text-base leading-none">+</span>Add product
           </button>}
         </section>
@@ -601,6 +677,7 @@ export default function Home() {
           </div>
 
           <div className="overflow-x-auto">
+            {visibleProducts.length > 0 ? (
             <table className="w-full min-w-[760px] text-left">
               <thead><tr className="h-10 bg-[#f8fafc] text-[8px] font-bold uppercase tracking-[.1em] text-slate-400"><th className="pl-5">Product</th><th className="px-3">Unit</th><th className="px-3">Current price</th>{role !== "User" && <th className="px-3">Status</th>}<th className="px-5 text-right">Actions</th></tr></thead>
               <tbody>{visibleProducts.map((product) => {
@@ -613,34 +690,44 @@ export default function Home() {
                   <td className="px-5"><div className="flex items-center justify-end gap-1">
                     <button type="button" aria-label={`Price history for ${product.description}`} onClick={() => { setPriceNotice(""); setPriceHistoryProduct(product); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Price history</button>
                     {role !== "User" && <>
-                      <button type="button" aria-label={`Edit ${product.description}`} onClick={() => setProductModal(product)} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>
-                      <button type="button" aria-label={`${product.status === "Active" ? "Deactivate" : "Restore"} ${product.description}`} onClick={() => toggleProduct(product)} className={`rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${product.status === "Active" ? "text-rose-600 hover:bg-rose-50" : "text-emerald-700 hover:bg-emerald-50"}`}>{product.status === "Active" ? "Deactivate" : "Restore"}</button>
+                      <button type="button" aria-label={`Edit ${product.description}`} onClick={() => { setProductFormError(""); setProductModal(product); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>
+                      <button type="button" aria-label={`${product.status === "Active" ? "Deactivate" : "Restore"} ${product.description}`} onClick={() => product.status === "Active" ? setDeleteConfirmation({ kind: "product", product }) : toggleProduct(product)} className={`rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${product.status === "Active" ? "text-rose-600 hover:bg-rose-50" : "text-emerald-700 hover:bg-emerald-50"}`}>{product.status === "Active" ? "Deactivate" : "Restore"}</button>
                     </>}
                   </div></td>
                 </tr>;
               })}</tbody>
             </table>
-            {visibleProducts.length === 0 && <div className="px-5 py-12 text-center"><div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400"><Icon name="box" size={17}/></div><p className="mt-3 text-[10px] font-semibold text-slate-700">No products match your filters</p><p className="mt-1 text-[9px] text-slate-400">Try another status or search term.</p></div>}
+            ) : (
+              <div className="px-5 py-12 text-center">
+                <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400"><Icon name="box" size={17}/></span>
+                <p className="mt-3 text-[11px] font-semibold text-slate-800">{products.length === 0 ? "No products yet" : role === "User" && activeCount === 0 ? "No active products available" : productQuery.trim() ? "No products match your search" : `No ${productTab.toLowerCase()} products`}</p>
+                <p className="mt-1 text-[9px] text-slate-500">{products.length === 0 ? "Add a product to build your catalog." : role === "User" && activeCount === 0 ? "There are no active products available in this preview." : productQuery.trim() ? "Try another product code, description, or unit." : "Adjust the status filter to see other product records."}</p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {products.length === 0 && role !== "User" ? <button type="button" onClick={() => { setProductFormError(""); setIsAddingProduct(true); }} className="h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first product</button> : productQuery.trim() || (role !== "User" && productTab !== "All") ? <button type="button" onClick={() => { setProductQuery(""); setProductTab("All"); }} className="h-8 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search and filters</button> : null}
+                </div>
+              </div>
+            )}
           </div>
           <div className="border-t border-slate-100 px-5 py-3 text-[8px] text-slate-400">Product and price changes are saved in this preview only and reset on refresh.</div>
         </section>
 
         {(productModal || isAddingProduct) && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) { setProductModal(null); setIsAddingProduct(false); } }} onKeyDown={(event) => { if (event.key === "Escape") { setProductModal(null); setIsAddingProduct(false); } }}>
           <form key={productModal?.code ?? "new-product"} role="dialog" aria-modal="true" aria-labelledby="product-form-title" onSubmit={saveProduct} className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
-            <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 sm:px-6"><div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">{productModal ? "Update catalog record" : "New catalog record"}</p><h2 id="product-form-title" className="mt-1 text-[16px] font-bold tracking-tight text-slate-900">{productModal ? "Edit product" : "Add product"}</h2><p className="mt-1 text-[9px] text-slate-500">Keep product descriptions and units consistent across the catalog.</p></div><button type="button" aria-label="Close product form" onClick={() => { setProductModal(null); setIsAddingProduct(false); }} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button></header>
+            <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 sm:px-6"><div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">{productModal ? "Update catalog record" : "New catalog record"}</p><h2 id="product-form-title" className="mt-1 text-[16px] font-bold tracking-tight text-slate-900">{productModal ? "Edit product" : "Add product"}</h2><p className="mt-1 text-[9px] text-slate-500">Keep product descriptions and units consistent across the catalog.</p></div><button type="button" aria-label="Close product form" onClick={() => { setProductModal(null); setIsAddingProduct(false); setProductFormError(""); }} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button></header>
             <div className="grid gap-4 px-5 py-5 sm:px-6">
+              {productFormError && <p role="alert" className="rounded-[8px] border border-rose-100 bg-rose-50 px-3 py-2 text-[9px] font-medium text-rose-700">{productFormError}</p>}
               <label className="text-[10px] font-semibold text-slate-700">Product code
                 <input readOnly value={productModal?.code ?? `P-${String(products.reduce((highest, product) => Math.max(highest, Number(product.code.match(/\d+$/)?.[0] ?? 0)), 0) + 1).padStart(3, "0")}`} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[11px] text-slate-600 outline-none"/>
                 <span className="mt-1 block text-[8px] font-normal text-slate-400">Assigned automatically and cannot be changed.</span>
               </label>
               <label className="text-[10px] font-semibold text-slate-700">Product description
-                <input name="description" required autoFocus defaultValue={productModal?.description ?? ""} placeholder="Enter product description" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                <input name="description" required autoFocus defaultValue={productModal?.description ?? ""} onChange={() => setProductFormError("")} placeholder="Enter product description" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
               </label>
               <label className="text-[10px] font-semibold text-slate-700">Unit of measure
-                <input name="unit" required defaultValue={productModal?.unit ?? ""} placeholder="e.g. pcs, kg, meter" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                <input name="unit" required defaultValue={productModal?.unit ?? ""} onChange={() => setProductFormError("")} placeholder="e.g. pcs, kg, meter" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
               </label>
             </div>
-            <footer className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6"><p className="text-[8px] text-slate-400">Current price is managed in Price history.</p><div className="flex gap-2"><button type="button" onClick={() => { setProductModal(null); setIsAddingProduct(false); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button><button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[9px] font-bold text-white transition hover:bg-[#1d4ed8]">{productModal ? "Save changes" : "Create product"}</button></div></footer>
+            <footer className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6"><p className="text-[8px] text-slate-400">Current price is managed in Price history.</p><div className="flex gap-2"><button type="button" onClick={() => { setProductModal(null); setIsAddingProduct(false); setProductFormError(""); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button><button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[9px] font-bold text-white transition hover:bg-[#1d4ed8]">{productModal ? "Save changes" : "Create product"}</button></div></footer>
           </form>
         </div>}
 
@@ -669,14 +756,14 @@ export default function Home() {
                         <td className="pl-4 font-semibold text-slate-700">{dateLabel(entry.effectiveDate)}</td>
                         <td className="px-3 font-bold text-slate-900">{formatPrice(entry.amount)}</td>
                         <td className="px-3"><span className={`inline-flex rounded-full px-2 py-1 text-[8px] font-bold ${statusClass}`}>{status}</span></td>
-                        <td className="px-4"><div className="flex justify-end gap-1"><button type="button" aria-label={`Edit price effective ${entry.effectiveDate}`} disabled={role === "User"} onClick={() => { setPriceFormError(""); setPriceForm({ productCode: entry.productCode, entry }); }} className="rounded-[7px] px-2.5 py-1.5 text-[8px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 disabled:hidden">Edit</button><button type="button" aria-label={`Delete price effective ${entry.effectiveDate}`} disabled={role === "User"} onClick={() => deletePrice(entry)} className="rounded-[7px] px-2.5 py-1.5 text-[8px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:hidden">Delete</button></div></td>
+                        <td className="px-4"><div className="flex justify-end gap-1"><button type="button" aria-label={`Edit price effective ${entry.effectiveDate}`} disabled={role === "User"} onClick={() => { setPriceFormError(""); setPriceForm({ productCode: entry.productCode, entry }); }} className="rounded-[7px] px-2.5 py-1.5 text-[8px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 disabled:hidden">Edit</button><button type="button" aria-label={`Delete price effective ${entry.effectiveDate}`} disabled={role === "User"} onClick={() => setDeleteConfirmation({ kind: "price", entry, productName: selectedProduct.description })} className="rounded-[7px] px-2.5 py-1.5 text-[8px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:hidden">Delete</button></div></td>
                       </tr>;
                     })}</tbody>
                   </table>
-                  {selectedPriceEntries.length === 0 && <div className="px-4 py-10 text-center"><p className="text-[10px] font-semibold text-slate-700">No price history yet</p><p className="mt-1 text-[9px] text-slate-400">Add a price with its effective date to establish the current price.</p></div>}
+                  {selectedPriceEntries.length === 0 && <div className="px-4 py-10 text-center"><p className="text-[10px] font-semibold text-slate-700">No price history yet</p><p className="mt-1 text-[9px] text-slate-400">{role === "User" ? "No prices have been added to this product." : "Add a price with its effective date to establish the current price."}</p>{role !== "User" && <button type="button" onClick={() => { setPriceNotice(""); setPriceFormError(""); setPriceForm({ productCode: selectedProduct.code, entry: null }); }} className="mt-3 h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first price</button>}</div>}
                 </div>
               </div>
-              <p className="mt-3 text-[8px] leading-4 text-slate-400">Price records are preview-only. Deletion is immediate in this prototype; confirmation will be addressed in the later Sprint 2 empty/error/confirmation states.</p>
+              <p className="mt-3 text-[8px] leading-4 text-slate-400">Price records are preview-only. Deleting a record requires confirmation, and removing the current price may promote the previous effective price.</p>
             </div>
           </section>
         </div>}
@@ -697,6 +784,7 @@ export default function Home() {
             <footer className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3"><button type="button" onClick={() => { setPriceForm(null); setPriceFormError(""); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Cancel</button><button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">{priceForm.entry ? "Save changes" : "Add price"}</button></footer>
           </form>
         </div>}
+        {renderDeleteConfirmation()}
       </div>
     );
   }
