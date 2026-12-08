@@ -68,6 +68,7 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 - Search matches customer number, name, address, and payment terms; status filters switch between Active, Inactive, and All.
 - Customer profiles show the existing record fields: customer number, name, address, payment terms, status, and last activity.
 - Add/Edit uses an automatically assigned customer number, required name, optional business address, and payment terms. Editing preserves the current active/inactive status.
+- After adding a customer, the directory clears the prior search and returns to Active so the new record is visible; editing preserves the current view.
 - Deactivate prompts for confirmation and moves a record to Inactive; Restore returns it to Active. These are demo-state changes and are lost on refresh.
 - Empty results distinguish an empty directory from a search/filter with no matches and offer an appropriate recovery action. Whitespace-only required names show an inline validation error. These are client-side validation states; persistence/network errors need to be wired when real writes are added.
 
@@ -75,10 +76,11 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 
 - The catalog summarizes total, active, and active products without a current price. Search matches product code, description, and unit; status filters switch between Active, Inactive, and All.
 - Product profiles use the existing fields: product code, description, unit, status, and price records. Product codes are assigned automatically; editing preserves an inactive product's status.
-- The **Price history** action opens a product-specific timeline. Each record has a USD amount and effective date; the latest date on or before today is the current price, and future-dated prices are marked Scheduled.
+- The **Price history** action opens a product-specific timeline. Each record has a USD amount and effective date; the latest date on or before the user's local calendar date is the current price, and future-dated prices are marked Scheduled.
 - Add/Edit price rejects non-positive amounts and duplicate effective dates for the same product. Delete requires confirmation and explains that removing the current price can make a previous price current.
 - Empty catalog/history states offer role-appropriate next steps. Whitespace-only required product fields show an inline validation error. Price validation also explains invalid amounts and duplicate effective dates; persistence/network errors need to be wired when real writes are added.
 - User preview can inspect active catalog entries and price history but cannot add or change records. Product and price changes live in React page state and reset on refresh.
+- After adding a product, the catalog clears the prior search and returns to Active so the new record is visible; editing preserves the current view.
 
 ### User management
 

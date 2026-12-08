@@ -242,6 +242,10 @@ export default function Home() {
     setCustomerModal(null);
     setIsAddingCustomer(false);
     setCustomerFormError("");
+    if (!editing) {
+      setCustomerQuery("");
+      setCustomerTab("Active");
+    }
     setCustomerNotice(`${record.name} was ${editing ? "updated" : "added"}.`);
   }
 
@@ -279,6 +283,10 @@ export default function Home() {
     setProductModal(null);
     setIsAddingProduct(false);
     setProductFormError("");
+    if (!editingProduct) {
+      setProductQuery("");
+      setProductTab("Active");
+    }
     setProductNotice(`${record.code} ${editingProduct ? "was updated" : "was added"}.`);
   }
 
@@ -612,7 +620,8 @@ export default function Home() {
   }
 
   function renderProducts() {
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const formatPrice = (amount: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
     const getCurrentPrice = (productCode: string) => priceEntries
       .filter((entry) => entry.productCode === productCode && entry.effectiveDate <= today)
@@ -735,7 +744,7 @@ export default function Home() {
           <section role="dialog" aria-modal="true" aria-labelledby="price-history-title" className="max-h-[92vh] w-full max-w-[850px] overflow-hidden rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
             <header className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
               <div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Product pricing / {selectedProduct.code}</p><h2 id="price-history-title" className="mt-1 text-[16px] font-bold tracking-tight text-slate-900">Price history</h2><p className="mt-1 text-[10px] text-slate-500">{selectedProduct.description} <span className="mx-1 text-slate-300">·</span> Unit: {selectedProduct.unit}</p></div>
-              <div className="flex items-center gap-2"><button type="button" aria-label="Add price" disabled={role === "User"} onClick={() => { setPriceNotice(""); setPriceFormError(""); setPriceForm({ productCode: selectedProduct.code, entry: null }); }} className="inline-flex h-9 items-center gap-1.5 rounded-[9px] bg-[#2563eb] px-3 text-[9px] font-bold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50"><span aria-hidden="true" className="text-base leading-none">+</span>Add price</button><button type="button" aria-label="Close price history" onClick={() => setPriceHistoryProduct(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button></div>
+              <div className="flex items-center gap-2">{role !== "User" && <button type="button" aria-label="Add price" onClick={() => { setPriceNotice(""); setPriceFormError(""); setPriceForm({ productCode: selectedProduct.code, entry: null }); }} className="inline-flex h-9 items-center gap-1.5 rounded-[9px] bg-[#2563eb] px-3 text-[9px] font-bold text-white transition hover:bg-[#1d4ed8]"><span aria-hidden="true" className="text-base leading-none">+</span>Add price</button>}<button type="button" aria-label="Close price history" onClick={() => setPriceHistoryProduct(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button></div>
             </header>
             <div className="max-h-[calc(92vh-150px)] overflow-y-auto p-5 sm:p-6">
               {priceNotice && <div role="status" aria-live="polite" className="mb-4 flex items-center justify-between gap-3 rounded-[9px] border border-blue-100 bg-blue-50 px-3 py-2.5 text-[9px] text-blue-800"><span>{priceNotice}</span><button type="button" aria-label="Dismiss price update" onClick={() => setPriceNotice("")} className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-blue-100">×</button></div>}
