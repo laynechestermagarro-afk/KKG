@@ -89,6 +89,12 @@ SQL changes are actually present and complete.
   `product_active` views, price-as-of functions, search functions, and indexes.
 - `20261206090200_seed_customer_product_demo.sql`: demo customers, products,
   and price history (same rows as the browser prototype).
+- `20261208090000_hr_schema.sql`: `department`, `job`, `employee`, and
+  `job_history` tables, including the one-row-per-effective-date rule.
+- `20261208090100_hr_current_job_views.sql`: `employee_current_job` view and
+  `employee_job_as_of` function.
+- `20261208090200_seed_hr_demo.sql`: demo departments, jobs, employees, and
+  job history (same rows as the browser prototype).
 - `20261208120000_sprint1_auth_management.sql`: account profile fields and
   pending lifecycle, Auth profile trigger, last-Superadmin protection, role and
   permission policies, and atomic rights-change audit logging.
@@ -112,8 +118,9 @@ ORDER BY table_name;
 ```
 
 Expected project tables from the migrations include `app_user`, `audit_log`,
-`customer`, `module`, `password_reset_token`, `price_hist`, `product`,
-`rights_catalogue`, `role`, and `user_permission`. A migration version marked applied does not by itself prove
+`customer`, `department`, `employee`, `job`, `job_history`, `module`,
+`password_reset_token`, `price_hist`, `product`, `rights_catalogue`, `role`,
+and `user_permission`. A migration version marked applied does not by itself prove
 that SQL was executed; verify the schema if migrations were manually repaired.
 
 ## Customer and product data
@@ -197,6 +204,46 @@ With only demo data, Postgres correctly prefers a sequential scan. Expect
 
 These tables have RLS enabled and no policies yet, so the app's `anon` and
 `authenticated` roles cannot read or write them until policies are added.
+
+## Human resources data
+
+`department`, `job`, `employee`, and `job_history` follow the same rules as
+customers and products: soft-delete with `is_deleted`, codes unique regardless
+of case, and foreign keys that block hard-deleting a job, department, or
+employee that still has job history.
+
+### Job history validation
+
+- An employee can have only one job history row per effective date
+  (primary key `emp_no, eff_date`), even for a different job or department.
+  Inserting a second row on the same date fails with error `23505`. To change
+  that entry, edit the existing row, or restore it if it was soft-deleted.
+- `salary` must be greater than 0.
+- `employee.sep_date` cannot be before `hire_date`, `birth_date` must be
+  before `hire_date`, and `gender` is `M`, `F`, or `O`.
+
+The browser prototype only rejects a duplicate when the job is also the same,
+so the database is stricter than the prototype here.
+
+### Employee current job and department
+
+`employee_current_job` lists every employee that is not soft-deleted with
+today's job and department, taken from their latest non-deleted job history
+row. `is_employed` is false once `sep_date` has passed. Job columns are NULL
+for an employee with no job history yet.
+
+```sql
+-- Everyone currently in a department
+SELECT emp_no, last_name, first_name, job_desc, salary
+FROM public.employee_current_job
+WHERE dept_code = 'D-001' AND is_employed;
+
+-- Job and department of everyone employed on a past date
+SELECT * FROM public.employee_job_as_of(DATE '2022-12-31');
+```
+
+`employee_job_as_of` includes employee records that are soft-deleted today, so
+historical reports stay complete. Tests are in `supabase/tests/hr.test.sql`.
 
 ## Backup and restore
 
