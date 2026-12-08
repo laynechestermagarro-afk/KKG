@@ -116,6 +116,12 @@ SQL changes are actually present and complete.
   `product_active` views, price-as-of functions, search functions, and indexes.
 - `20261206090200_seed_customer_product_demo.sql`: demo customers, products,
   and price history (same rows as the browser prototype).
+- `20261208090000_hr_schema.sql`: `department`, `job`, `employee`, and
+  `job_history` tables, including the one-row-per-effective-date rule.
+- `20261208090100_hr_current_job_views.sql`: `employee_current_job` view and
+  `employee_job_as_of` function.
+- `20261208090200_seed_hr_demo.sql`: demo departments, jobs, employees, and
+  job history (same rows as the browser prototype).
 - `20261208120000_sprint1_auth_management.sql`: account profile fields and
   pending lifecycle, Auth profile trigger, last-Superadmin protection, role and
   permission policies, and atomic rights-change audit logging.
