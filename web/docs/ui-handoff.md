@@ -14,6 +14,7 @@ This handoff covers the current high-fidelity UI for:
 - Human Resources employee directory/profile, department/job directories, and job-history timeline: select **Human Resources**, then **Employees**, **Jobs**, or **Departments**
 - User management: select **User Management** in the application navigation
 - Rights editor: select **Manage rights** for an eligible account
+- Sprint 4 Reports and Superadmin Audit Log preview: select **Reports** in the application navigation
 
 The authentication screens share `src/components/auth-layout.tsx`. The dashboard, customer directory/profile, product catalog/price history, user list, and rights editor are rendered from `src/app/page.tsx`. Sprint 3 employee, department, and job screens are rendered by `src/components/hr-organization-screens.tsx`.
 
@@ -35,6 +36,8 @@ Use compact, clear labels and slate text hierarchy. Cards use a 10–14px radius
 ## Sprint 3 — Hi-fi layout and component handoff
 
 The interactive screens in `src/components/hr-organization-screens.tsx` are the high-fidelity implementation of the Sprint 3 wireframes and the source of truth for this handoff. The refresh keeps the existing ERP palette while improving readable type, control sizing, card hierarchy, and table states; no new UI dependency is required.
+
+The Sprint 4 report center and Superadmin audit log preview are documented in [sprint4-reports-audit-design.md](./sprint4-reports-audit-design.md). The report screens include all seven report types, report-specific filters, permission messaging, and browser print/PDF actions. The audit log is a Superadmin-only preview with date, user, action, entity, and text filters. Its rows are illustrative preview data and must be connected to protected server/database queries before production use.
 
 | Area | Hi-fi specification |
 | --- | --- |

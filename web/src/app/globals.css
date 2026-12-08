@@ -63,3 +63,46 @@ table {
 thead th {
   font-weight: 700;
 }
+
+@page {
+  size: landscape;
+  margin: 14mm;
+}
+
+@media print {
+  body {
+    background: #fff !important;
+    color: #111827 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .report-print-area,
+  .report-print-area * {
+    visibility: visible !important;
+  }
+
+  .report-print-area {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .report-print-area table {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .report-print-area tr,
+  .report-print-area td,
+  .report-print-area th {
+    break-inside: avoid;
+  }
+}

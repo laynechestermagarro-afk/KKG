@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { HROrganizationScreens } from "@/components/hr-organization-screens";
 import { calculateSaleTotal, getPriceEntryAsOf } from "@/lib/sales-pricing";
 import { calculateBalance, calculateDueDate, getBalanceStatus } from "@/lib/payment-balances";
+import { ReportCenter } from "@/components/report-center";
 
 type Role = "Superadmin" | "Admin" | "User";
 type ModuleName =
@@ -1556,8 +1557,9 @@ export default function Home() {
         canViewJobHistory={role !== "User" || (userPermissions["alex@hope.local"] ?? []).includes("View Job History")}
       />;
     }
+    if (activeModule === "Reports") return <ReportCenter role={role}/>;
     const content: Record<Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources" | "Sales" | "Payments">, { title: string; columns: string[]; rows: string[][] }> = {
-      "Reports": { title: "Reports", columns: ["Report","Description","Action"], rows: [["Top Customers","Who buys the most?","Print  Save PDF"],["Product Master List","Products and current prices","Print  Save PDF"],["Top Products","Top products by sales amount","Print  Save PDF"],["Active Employees","Employees currently working","Print  Save PDF"]] },
+      "Reports": { title: "Reports", columns: ["Report","Description","Action"], rows: [] },
       "User Management": { title: "User Management", columns: ["Name","Email","Role","Status","Actions"], rows: [["Alex Rivera","alex@hope.local","User","Active","Block  Rights  Edit"],["Lisa Park","lisa@hope.local","Admin","Active","—"],["Juan Reyes","juan@hope.local","User","Blocked","Unblock  Rights  Edit"]] },
       "System Settings": { title: "System Settings", columns: ["Setting","Value","Action"], rows: [["Organization","Hope, Inc.","Edit"],["Currency","USD","Edit"],["Audit Logging","Enabled","Edit"]] },
     };
