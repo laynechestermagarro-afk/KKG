@@ -1,6 +1,12 @@
 BEGIN;
 
-SELECT plan(28);
+SELECT plan(33);
+
+-- Demo data ---------------------------------------------------------------
+
+SELECT is((SELECT count(*)::integer FROM public.customer), 5, 'demo seed contains five customers');
+SELECT is((SELECT count(*)::integer FROM public.product), 5, 'demo seed contains five products');
+SELECT is((SELECT count(*)::integer FROM public.price_hist), 8, 'demo seed contains eight price-history rows');
 
 -- Active views ------------------------------------------------------------
 
@@ -106,8 +112,7 @@ SELECT lives_ok(
     'can hard-delete a product with no child records'
 );
 
--- Any table that references customer or product (price_hist now, sales and
--- sales detail later) must block deletes of parents that still have children.
+-- Every table that references customer or product must restrict hard deletes.
 SELECT is_empty(
     $$SELECT con.conrelid::regclass::text || '.' || con.conname
       FROM pg_catalog.pg_constraint AS con
@@ -115,6 +120,18 @@ SELECT is_empty(
         AND con.confrelid IN ('public.customer'::regclass, 'public.product'::regclass)
         AND con.confdeltype NOT IN ('r', 'a')$$,
     'every foreign key to customer/product uses ON DELETE RESTRICT or NO ACTION'
+);
+SELECT is(
+    (SELECT count(*)::integer FROM pg_catalog.pg_constraint
+      WHERE contype='f' AND confrelid='public.customer'::regclass AND confdeltype='r'),
+    1,
+    'sale customer reference uses ON DELETE RESTRICT'
+);
+SELECT is(
+    (SELECT count(*)::integer FROM pg_catalog.pg_constraint
+      WHERE contype='f' AND confrelid='public.product'::regclass AND confdeltype='r'),
+    2,
+    'price history and sale details restrict product hard deletes'
 );
 
 -- Search -----------------------------------------------------------------------

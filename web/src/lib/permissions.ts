@@ -25,7 +25,7 @@ const MODULE_RIGHT_PREFIXES: Partial<Record<AppModule, readonly string[]>> = {
   Products: ["add_product", "edit_product", "delete_product", "add_price", "edit_price", "delete_price"],
   "Human Resources": ["add_job", "edit_job", "delete_job", "add_department", "edit_department", "delete_department", "add_employee", "edit_employee", "delete_employee", "view_job_history", "add_job_history", "edit_job_history", "delete_job_history"],
   Sales: ["add_sale", "edit_sale", "delete_sale", "view_sale_detail", "add_sale_detail", "edit_sale_detail", "delete_sale_detail"],
-  Payments: ["add_sale", "edit_sale", "delete_sale", "view_sale_detail"],
+  Payments: ["edit_sale", "view_sale_detail"],
   Reports: SPRINT1_RIGHTS.slice(29),
 };
 
