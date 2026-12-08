@@ -1,6 +1,7 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase relation payloads are validated at the route boundary. */
 "use client";
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { HROrganizationScreens } from "@/components/hr-organization-screens";
 import { calculateSaleTotal, getPriceEntryAsOf } from "@/lib/sales-pricing";
@@ -62,6 +63,7 @@ type SaleRecord = {
   employeeName: string;
   lineItems: SaleLineItem[];
   total: number;
+  status?: "Active" | "Inactive";
 };
 
 type PaymentMethod = "Cash" | "Bank transfer" | "Card" | "Check";
@@ -91,10 +93,31 @@ type SaleDraftLine = {
   quantity: number;
 };
 
+type ApiCustomer = { cust_no: string; cust_name: string; address: string; pay_terms: string; is_deleted: boolean; stamp: string | null };
+type ApiProduct = { prod_code: string; description: string; unit: string; is_deleted: boolean; stamp: string | null };
+type ApiPrice = { prod_code: string; eff_date: string; unit_price: number | string; is_deleted?: boolean };
+
+function mapCustomer(row: ApiCustomer): Customer {
+  return { code: row.cust_no, name: row.cust_name, address: row.address, terms: row.pay_terms, status: row.is_deleted ? "Inactive" : "Active", stamp: row.stamp ?? "" };
+}
+
+function mapProduct(row: ApiProduct): Product {
+  return { code: row.prod_code, description: row.description, unit: row.unit, status: row.is_deleted ? "Inactive" : "Active" };
+}
+
+function mapPrice(row: ApiPrice): PriceEntry {
+  return { id: `${row.prod_code}::${row.eff_date}`, productCode: row.prod_code, effectiveDate: row.eff_date, amount: Number(row.unit_price) };
+}
+
+async function apiError(response: Response) {
+  const body = await response.json().catch(() => ({}));
+  return typeof body.error === "string" ? body.error : "The request could not be completed.";
+}
+
 type SaleDraft = {
   customerCode: string;
   saleDate: string;
-  employeeName: string;
+  employeeCode: string;
   lineItems: SaleDraftLine[];
 };
 
@@ -161,6 +184,7 @@ export default function WorkspaceClient({
   const [customerDetails, setCustomerDetails] = useState<Customer | null>(null);
   const [customerNotice, setCustomerNotice] = useState("");
   const [customerFormError, setCustomerFormError] = useState("");
+  const [customerLoadError, setCustomerLoadError] = useState("");
   const [isAddingCustomer, setIsAddingCustomer] = useState(false);
   const [productQuery, setProductQuery] = useState("");
   const [productTab, setProductTab] = useState<"Active" | "Inactive" | "All">("Active");
@@ -170,38 +194,24 @@ export default function WorkspaceClient({
   const [priceForm, setPriceForm] = useState<{ productCode: string; entry: PriceEntry | null } | null>(null);
   const [priceFormError, setPriceFormError] = useState("");
   const [productFormError, setProductFormError] = useState("");
+  const [productLoadError, setProductLoadError] = useState("");
+  const [priceLoadError, setPriceLoadError] = useState("");
   const [productNotice, setProductNotice] = useState("");
   const [priceNotice, setPriceNotice] = useState("");
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
   const [hrTab, setHrTab] = useState<"Employees" | "Jobs" | "Departments">("Departments");
-  const [customers, setCustomers] = useState<Customer[]>([
-    { code: "C-001", name: "Acme Corporation", address: "123 Main St, Metro City", terms: "Net 30", status: "Active", stamp: "CREATED system 2026-10-01 9:00 AM" },
-    { code: "C-002", name: "Globex Industries", address: "456 Oak Ave, Harbor Town", terms: "Net 45", status: "Active", stamp: "EDITED admin 2026-10-13 1:01 PM" },
-    { code: "C-003", name: "Soylent LLC", address: "789 Pine Rd, Silicon Valley", terms: "COD", status: "Active", stamp: "CREATED system 2026-10-01 9:00 AM" },
-    { code: "C-004", name: "Initech", address: "200 Park Avenue, New York", terms: "Prepaid", status: "Inactive", stamp: "DEACTIVATED user2 2026-10-13 1:01 PM" },
-  ]);
-  const [products, setProducts] = useState<Product[]>([
-    { code: "P-001", description: "Industrial Widget A", unit: "pcs", status: "Active" },
-    { code: "P-002", description: "Steel Bracket Heavy", unit: "pcs", status: "Active" },
-    { code: "P-003", description: "Lubricant 01 SL", unit: "can", status: "Active" },
-    { code: "P-004", description: "Copper Wire 2.5mm", unit: "meter", status: "Active" },
-  ]);
-  const [priceEntries, setPriceEntries] = useState<PriceEntry[]>([
-    { id: "price-001", productCode: "P-001", amount: 12.5, effectiveDate: "2026-01-01" },
-    { id: "price-002", productCode: "P-001", amount: 13.75, effectiveDate: "2026-09-01" },
-    { id: "price-003", productCode: "P-002", amount: 45, effectiveDate: "2026-02-01" },
-    { id: "price-004", productCode: "P-002", amount: 48.5, effectiveDate: "2026-10-01" },
-    { id: "price-005", productCode: "P-003", amount: 28, effectiveDate: "2026-03-15" },
-  ]);
-  const [sales, setSales] = useState<SaleRecord[]>([
-    { code: "T-001", customerCode: "C-001", customerName: "Acme Corporation", saleDate: "2026-10-01", employeeName: "Juan Reyes", lineItems: [], total: 234.5 },
-    { code: "T-002", customerCode: "C-002", customerName: "Globex Industries", saleDate: "2026-10-02", employeeName: "Maria Santos", lineItems: [], total: 510 },
-    { code: "T-003", customerCode: "C-003", customerName: "Soylent LLC", saleDate: "2026-10-03", employeeName: "Juan Reyes", lineItems: [], total: 140 },
-  ]);
-  const [payments, setPayments] = useState<PaymentRecord[]>([
-    { code: "PAY-002", saleCode: "T-002", customerCode: "C-002", customerName: "Globex Industries", paymentDate: "2026-10-20", method: "Bank transfer", reference: "TRF-1020-04", amount: 510 },
-    { code: "PAY-001", saleCode: "T-001", customerCode: "C-001", customerName: "Acme Corporation", paymentDate: "2026-10-12", method: "Cash", reference: "RCPT-1012", amount: 100 },
-  ]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [priceEntries, setPriceEntries] = useState<PriceEntry[]>([]);
+  const [sales, setSales] = useState<SaleRecord[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [salesQuery, setSalesQuery] = useState("");
+  const [saleEmployees, setSaleEmployees] = useState<{employee_code:string;full_name:string}[]>([]);
+  const [salesLoadError, setSalesLoadError] = useState("");
+  const [selectedSaleCode, setSelectedSaleCode] = useState("");
+  const [detailProduct, setDetailProduct] = useState("");
+  const [detailQuantity, setDetailQuantity] = useState("1");
+  const [editingDetail, setEditingDetail] = useState<{id:number;productCode:string;quantity:string}|null>(null);
   const [paymentTab, setPaymentTab] = useState<"Payments" | "Balances">("Payments");
   const [paymentDraft, setPaymentDraft] = useState<PaymentDraft | null>(null);
   const [paymentFormError, setPaymentFormError] = useState("");
@@ -213,18 +223,93 @@ export default function WorkspaceClient({
   const [saleNotice, setSaleNotice] = useState("");
 
   const visibleItems = navItems.filter((item) => allowedModules.includes(item.label));
+  const canRight = useCallback((code: string) => role !== "User" || grantedRights.includes(code), [grantedRights, role]);
+
+  const loadSales = useCallback(async () => {
+    if (!allowedModules.includes("Sales") && !allowedModules.includes("Payments")) return;
+    try {
+      const response = await fetch(`/api/sales?q=${encodeURIComponent(salesQuery)}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(await apiError(response));
+      const body = await response.json();
+      if (body.customers) setCustomers((body.customers as ApiCustomer[]).map(mapCustomer));
+      const mapped = (body.sales ?? []).map((row: any): SaleRecord => ({
+        code: row.sale_no, customerCode: row.cust_no, customerName: row.customer?.cust_name ?? row.cust_no,
+        saleDate: row.sale_date, employeeName: row.employee?.full_name ?? row.employee_code,
+        lineItems: (row.sale_detail ?? []).map((line: any) => ({ id: line.id, productCode: line.prod_code, description: line.product?.description ?? line.prod_code, unit: line.product?.unit ?? "unit", quantity: Number(line.quantity), unitPrice: Number(line.unit_price) })), total: Number(row.total), status: row.is_deleted ? "Inactive" : "Active",
+      }));
+      setSales(mapped); setSaleEmployees(body.employees ?? []);
+      setPayments((body.sales ?? []).flatMap((row: any) => (row.payment ?? []).map((p: any) => ({ code:p.payment_no,saleCode:row.sale_no,customerCode:row.cust_no,customerName:row.customer?.cust_name??row.cust_no,paymentDate:p.payment_date,method:p.method,reference:p.reference,amount:Number(p.amount) }))));
+      setSalesLoadError("");
+    } catch (error) { setSalesLoadError(error instanceof Error ? error.message : "Could not load sales."); }
+  }, [allowedModules, salesQuery]);
+  useEffect(() => { void Promise.resolve().then(loadSales); }, [loadSales]);
 
   const visibleCustomers = useMemo(() => customers.filter((customer) => {
-    if (role === "User" && customer.status !== "Active") return false;
-    if (customerTab !== "All" && role !== "User" && customer.status !== customerTab) return false;
+    if (!canRight("edit_customer") && customer.status !== "Active") return false;
+    if (customerTab !== "All" && canRight("edit_customer") && customer.status !== customerTab) return false;
     const haystack = `${customer.code} ${customer.name} ${customer.address} ${customer.terms}`.toLowerCase();
     return haystack.includes(customerQuery.toLowerCase());
-  }), [customers, customerQuery, customerTab, role]);
+  }), [customers, customerQuery, customerTab, canRight]);
   const visibleProducts = useMemo(() => products.filter((product) => {
-    if (role === "User" && product.status !== "Active") return false;
-    if (productTab !== "All" && role !== "User" && product.status !== productTab) return false;
+    if (!canRight("edit_product") && product.status !== "Active") return false;
+    if (productTab !== "All" && canRight("edit_product") && product.status !== productTab) return false;
     return `${product.code} ${product.description} ${product.unit}`.toLowerCase().includes(productQuery.trim().toLowerCase());
-  }), [products, productQuery, productTab, role]);
+  }), [products, productQuery, productTab, canRight]);
+
+  useEffect(() => {
+    if (!allowedModules.includes("Customers") && !allowedModules.includes("Sales")) return;
+    let live = true;
+    const timer = window.setTimeout(async () => {
+      setCustomerLoadError("");
+      try {
+        const response = await fetch(`/api/customers?q=${encodeURIComponent(customerQuery)}&status=All`, { cache: "no-store" });
+        if (!response.ok) throw new Error(await apiError(response));
+        const result = await response.json();
+        if (live) setCustomers((result.customers as ApiCustomer[]).map(mapCustomer));
+      } catch (error) {
+        if (live) setCustomerLoadError(error instanceof Error ? error.message : "Could not load customers.");
+      }
+    }, 180);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [allowedModules, activeModule, customerQuery]);
+
+  useEffect(() => {
+    if (!allowedModules.includes("Products") && !allowedModules.includes("Sales")) return;
+    let live = true;
+    const timer = window.setTimeout(async () => {
+      setProductLoadError("");
+      try {
+        const response = await fetch(`/api/products?q=${encodeURIComponent(productQuery)}&status=All`, { cache: "no-store" });
+        if (!response.ok) throw new Error(await apiError(response));
+        const result = await response.json();
+        if (live) {
+          setProducts((result.products as ApiProduct[]).map(mapProduct));
+          setPriceEntries((result.prices as ApiPrice[]).map(mapPrice));
+        }
+      } catch (error) {
+        if (live) setProductLoadError(error instanceof Error ? error.message : "Could not load products.");
+      }
+    }, 180);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [allowedModules, activeModule, productQuery]);
+
+  useEffect(() => {
+    const productCode = priceHistoryProduct?.code;
+    if (!productCode) return;
+    let live = true;
+    void Promise.resolve().then(async () => {
+      setPriceLoadError("");
+      try {
+        const response = await fetch(`/api/products/${encodeURIComponent(productCode)}/prices`, { cache: "no-store" });
+        if (!response.ok) throw new Error(await apiError(response));
+        const result = await response.json();
+        if (live) setPriceEntries((current) => [...current.filter((entry) => entry.productCode !== productCode), ...(result.prices as ApiPrice[]).map(mapPrice)]);
+      } catch (error) {
+        if (live) setPriceLoadError(error instanceof Error ? error.message : "Could not load price history.");
+      }
+    });
+    return () => { live = false; };
+  }, [priceHistoryProduct?.code]);
   function selectModule(module: ModuleName) {
     if (!allowedModules.includes(module)) {
       setActiveModule("Dashboard");
@@ -245,7 +330,7 @@ export default function WorkspaceClient({
   }
 
   function startPaymentDraft() {
-    if (role === "User") return;
+    if (!canRight("edit_sale")) return;
     const firstOpenSale = sales.find((sale) => getSaleBalance(sale) > 0);
     setPaymentDraft({
       saleCode: firstOpenSale?.code ?? "",
@@ -274,9 +359,9 @@ export default function WorkspaceClient({
     setPaymentFormError("");
   }
 
-  function savePayment(event: FormEvent<HTMLFormElement>) {
+  async function savePayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (role === "User" || !paymentDraft) return;
+    if (!canRight("edit_sale") || !paymentDraft) return;
 
     const sale = sales.find((item) => item.code === paymentDraft.saleCode);
     if (!sale) {
@@ -304,34 +389,23 @@ export default function WorkspaceClient({
       return;
     }
 
-    const nextNumber = payments.reduce((highest, payment) => {
-      const number = Number(payment.code.match(/\d+$/)?.[0] ?? 0);
-      return Math.max(highest, number);
-    }, 0) + 1;
-    const record: PaymentRecord = {
-      code: `PAY-${String(nextNumber).padStart(3, "0")}`,
-      saleCode: sale.code,
-      customerCode: sale.customerCode,
-      customerName: sale.customerName,
-      paymentDate: paymentDraft.paymentDate,
-      method: paymentDraft.method,
-      reference: paymentDraft.reference.trim(),
-      amount: roundedAmount,
-    };
-
-    setPayments((current) => [record, ...current]);
+    const response = await fetch("/api/payments", {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sale_no:sale.code,payment_date:paymentDraft.paymentDate,method:paymentDraft.method,reference:paymentDraft.reference.trim(),amount:roundedAmount})});
+    if (!response.ok) { setPaymentFormError(await apiError(response)); return; }
+    const {payment} = await response.json();
+    const record: PaymentRecord = { code:payment.payment_no,saleCode:sale.code,customerCode:sale.customerCode,customerName:sale.customerName,paymentDate:paymentDraft.paymentDate,method:paymentDraft.method,reference:paymentDraft.reference.trim(),amount:roundedAmount };
+    await loadSales();
     setPaymentDraft(null);
     setPaymentFormError("");
     setPaymentTab("Payments");
-    setPaymentNotice(`${record.code} was recorded in this preview.`);
+    setPaymentNotice(`${record.code} was recorded.`);
   }
 
   function startSaleDraft() {
-    if (role === "User") return;
+    if (!canRight("add_sale")) return;
     setSaleDraft({
       customerCode: "",
       saleDate: getTodayDate(),
-      employeeName: "Juan Reyes",
+      employeeCode: saleEmployees[0]?.employee_code ?? "",
       lineItems: [{ id: 1, productCode: "", quantity: 1 }],
     });
     setNextSaleLineId(2);
@@ -339,9 +413,9 @@ export default function WorkspaceClient({
     setSaleNotice("");
   }
 
-  function saveSale(event: FormEvent<HTMLFormElement>) {
+  async function saveSale(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (role === "User" || !saleDraft) return;
+    if (!canRight("add_sale") || !saleDraft) return;
 
     const customer = customers.find((item) => item.code === saleDraft.customerCode && item.status === "Active");
     if (!customer) {
@@ -379,147 +453,134 @@ export default function WorkspaceClient({
       });
     }
 
-    const nextNumber = sales.reduce((highest, sale) => {
-      const number = Number(sale.code.match(/\d+$/)?.[0] ?? 0);
-      return Math.max(highest, number);
-    }, 0) + 1;
-    const record: SaleRecord = {
-      code: `T-${String(nextNumber).padStart(3, "0")}`,
-      customerCode: customer.code,
-      customerName: customer.name,
-      saleDate: saleDraft.saleDate,
-      employeeName: saleDraft.employeeName,
-      lineItems,
-      total: calculateSaleTotal(lineItems),
-    };
-
-    setSales((current) => [record, ...current]);
+    const response=await fetch("/api/sales",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({cust_no:customer.code,employee_code:saleDraft.employeeCode,sale_date:saleDraft.saleDate,lines:saleDraft.lineItems.map(line=>({prod_code:line.productCode,quantity:line.quantity}))})});
+    if(!response.ok){setSaleFormError(await apiError(response));return;}
+    const result=await response.json();
+    await loadSales();
     setSaleDraft(null);
     setSaleFormError("");
-    setSaleNotice(`${record.code} was added in this preview.`);
+    setSaleNotice(`${result.sale.sale_no} was added.`);
   }
 
-  function saveCustomer(event: FormEvent<HTMLFormElement>) {
+  async function saveCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const editingCustomer = customerModal;
-    const editing = editingCustomer !== null;
-    const name = String(form.get("name")).trim();
-    if (!name) {
-      setCustomerFormError("Enter a customer name before saving.");
-      return;
-    }
-    const record: Customer = {
-      code: String(form.get("code")),
-      name,
-      address: String(form.get("address")).trim(),
-      terms: String(form.get("terms")),
-      status: customerModal?.status ?? "Active",
-      stamp: `${editing ? "EDITED" : "CREATED"} ${role === "Superadmin" ? "system" : "admin"} ${new Date().toLocaleString()}`,
+    const payload = {
+      cust_name: String(form.get("name") ?? "").trim(),
+      address: String(form.get("address") ?? "").trim(),
+      pay_terms: String(form.get("terms") ?? ""),
+      ...(editingCustomer ? { cust_no: editingCustomer.code } : {}),
     };
-    if (editingCustomer) {
-      setCustomers((current) => current.map((customer) => customer.code === editingCustomer.code ? record : customer));
-    } else {
-      setCustomers((current) => [record, ...current]);
-    }
+    setCustomerFormError("");
+    const response = await fetch(editingCustomer ? `/api/customers/${encodeURIComponent(editingCustomer.code)}` : "/api/customers", {
+      method: editingCustomer ? "PATCH" : "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) { setCustomerFormError(await apiError(response)); return; }
+    const result = await response.json();
+    const record = mapCustomer(result.customer as ApiCustomer);
+    setCustomers((current) => editingCustomer
+      ? current.map((customer) => customer.code === editingCustomer.code ? record : customer)
+      : [record, ...current]);
     setCustomerModal(null);
     setIsAddingCustomer(false);
-    setCustomerFormError("");
-    if (!editing) {
-      setCustomerQuery("");
-      setCustomerTab("Active");
-    }
-    setCustomerNotice(`${record.name} was ${editing ? "updated" : "added"}.`);
+    if (!editingCustomer) { setCustomerQuery(""); setCustomerTab("Active"); }
+    setCustomerNotice(`${record.name} was ${editingCustomer ? "updated" : "added"}.`);
   }
 
-  function toggleCustomer(customer: Customer) {
-    const nextStatus = customer.status === "Active" ? "Inactive" : "Active";
-    setCustomers((current) => current.map((item) => item.code === customer.code
-      ? { ...item, status: nextStatus, stamp: `${nextStatus === "Inactive" ? "DEACTIVATED" : "RESTORED"} admin ${new Date().toLocaleString()}` }
-      : item));
-    setCustomerNotice(`${customer.name} was ${nextStatus === "Inactive" ? "deactivated" : "restored"}.`);
+  async function toggleCustomer(customer: Customer) {
+    try {
+      const action = customer.status === "Active" ? "delete" : "restore";
+      const response = await fetch(`/api/customers/${encodeURIComponent(customer.code)}`, {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }),
+      });
+      if (!response.ok) { setCustomerLoadError(await apiError(response)); return; }
+      const result = await response.json();
+      const updated = mapCustomer(result.customer as ApiCustomer);
+      setCustomers((current) => current.map((item) => item.code === customer.code ? updated : item));
+      setCustomerNotice(`${customer.name} was ${action === "delete" ? "deleted" : "restored"}.`);
+    } catch { setCustomerLoadError("Could not update customer. Check your connection and try again."); }
   }
 
-  function saveProduct(event: FormEvent<HTMLFormElement>) {
+  async function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const editingProduct = productModal;
-    const description = String(form.get("description")).trim();
-    const unit = String(form.get("unit")).trim();
-    if (!description || !unit) {
-      setProductFormError(!description ? "Enter a product description before saving." : "Enter a unit of measure before saving.");
-      return;
-    }
-    const nextNumber = products.reduce((highest, product) => {
-      const number = Number(product.code.match(/\d+$/)?.[0] ?? 0);
-      return Math.max(highest, number);
-    }, 0) + 1;
-    const record: Product = {
-      code: editingProduct?.code ?? `P-${String(nextNumber).padStart(3, "0")}`,
-      description,
-      unit,
-      status: editingProduct?.status ?? "Active",
-    };
+    const payload = { description: String(form.get("description") ?? "").trim(), unit: String(form.get("unit") ?? "").trim() };
+    setProductFormError("");
+    const response = await fetch(editingProduct ? `/api/products/${encodeURIComponent(editingProduct.code)}` : "/api/products", {
+      method: editingProduct ? "PATCH" : "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) { setProductFormError(await apiError(response)); return; }
+    const result = await response.json();
+    const record = mapProduct(result.product as ApiProduct);
     setProducts((current) => editingProduct
       ? current.map((product) => product.code === editingProduct.code ? record : product)
       : [record, ...current]);
     setProductModal(null);
     setIsAddingProduct(false);
-    setProductFormError("");
-    if (!editingProduct) {
-      setProductQuery("");
-      setProductTab("Active");
-    }
+    if (!editingProduct) { setProductQuery(""); setProductTab("Active"); }
     setProductNotice(`${record.code} ${editingProduct ? "was updated" : "was added"}.`);
   }
 
-  function toggleProduct(product: Product) {
-    const nextStatus = product.status === "Active" ? "Inactive" : "Active";
-    setProducts((current) => current.map((item) => item.code === product.code ? { ...item, status: nextStatus } : item));
-    setProductNotice(`${product.description} was ${nextStatus === "Inactive" ? "deactivated" : "restored"}.`);
+  async function toggleProduct(product: Product) {
+    try {
+      const action = product.status === "Active" ? "delete" : "restore";
+      const response = await fetch(`/api/products/${encodeURIComponent(product.code)}`, {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }),
+      });
+      if (!response.ok) { setProductLoadError(await apiError(response)); return; }
+      const result = await response.json();
+      const updated = mapProduct(result.product as ApiProduct);
+      setProducts((current) => current.map((item) => item.code === product.code ? updated : item));
+      setProductNotice(`${product.description} was ${action === "delete" ? "deleted" : "restored"}.`);
+    } catch { setProductLoadError("Could not update product. Check your connection and try again."); }
   }
 
-  function savePrice(event: FormEvent<HTMLFormElement>) {
+  async function savePrice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!priceForm) return;
     const form = new FormData(event.currentTarget);
     const amount = Number(form.get("amount"));
-    const effectiveDate = String(form.get("effectiveDate"));
+    const effectiveDate = String(form.get("effectiveDate") ?? "");
     if (!Number.isFinite(amount) || amount <= 0 || !effectiveDate) {
       setPriceFormError("Enter a price greater than zero and an effective date.");
       return;
     }
-    const duplicateDate = priceEntries.some((entry) =>
-      entry.productCode === priceForm.productCode
-      && entry.effectiveDate === effectiveDate
-      && entry.id !== priceForm.entry?.id,
-    );
-    if (duplicateDate) {
-      setPriceFormError("A price record already exists for that effective date.");
-      return;
-    }
-    const record: PriceEntry = {
-      id: priceForm.entry?.id ?? crypto.randomUUID(),
-      productCode: priceForm.productCode,
-      amount,
-      effectiveDate,
-    };
-    setPriceEntries((current) => [...current.filter((entry) => entry.id !== record.id), record]);
+    const duplicateDate = priceEntries.some((entry) => entry.productCode === priceForm.productCode && entry.effectiveDate === effectiveDate && entry.id !== priceForm.entry?.id);
+    if (duplicateDate) { setPriceFormError("A price record already exists for that effective date."); return; }
+    setPriceFormError("");
+    const response = await fetch(`/api/products/${encodeURIComponent(priceForm.productCode)}/prices`, {
+      method: priceForm.entry ? "PATCH" : "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ eff_date: effectiveDate, unit_price: amount, ...(priceForm.entry ? { original_eff_date: priceForm.entry.effectiveDate } : {}) }),
+    });
+    if (!response.ok) { setPriceFormError(await apiError(response)); return; }
+    const result = await response.json();
+    const record = mapPrice(result.price as ApiPrice);
+    setPriceEntries((current) => [...current.filter((entry) => entry.id !== priceForm.entry?.id && entry.id !== record.id), record]);
     setPriceNotice(`Price effective ${effectiveDate} was ${priceForm.entry ? "updated" : "added"}.`);
     setPriceForm(null);
-    setPriceFormError("");
   }
 
-  function deletePrice(entry: PriceEntry) {
-    setPriceEntries((current) => current.filter((item) => item.id !== entry.id));
-    setPriceNotice(`Price effective ${entry.effectiveDate} was deleted.`);
+  async function deletePrice(entry: PriceEntry) {
+    try {
+      const response = await fetch(`/api/products/${encodeURIComponent(entry.productCode)}/prices?effectiveDate=${encodeURIComponent(entry.effectiveDate)}`, { method: "DELETE" });
+      if (!response.ok) { setPriceLoadError(await apiError(response)); return; }
+      setPriceEntries((current) => current.filter((item) => item.id !== entry.id));
+      setPriceNotice(`Price effective ${entry.effectiveDate} was deleted.`);
+    } catch { setPriceLoadError("Could not delete price. Check your connection and try again."); }
   }
 
-  function confirmPendingDelete() {
+  async function confirmPendingDelete() {
     if (!deleteConfirmation) return;
-    if (deleteConfirmation.kind === "customer") toggleCustomer(deleteConfirmation.customer);
-    if (deleteConfirmation.kind === "product") toggleProduct(deleteConfirmation.product);
-    if (deleteConfirmation.kind === "price") deletePrice(deleteConfirmation.entry);
+    if (deleteConfirmation.kind === "customer") await toggleCustomer(deleteConfirmation.customer);
+    if (deleteConfirmation.kind === "product") await toggleProduct(deleteConfirmation.product);
+    if (deleteConfirmation.kind === "price") await deletePrice(deleteConfirmation.entry);
     setDeleteConfirmation(null);
   }
 
@@ -531,10 +592,10 @@ export default function WorkspaceClient({
       ? deleteConfirmation.customer.name
       : deleteConfirmation.kind === "product"
         ? deleteConfirmation.product.description
-        : `${deleteConfirmation.productName} · ${deleteConfirmation.entry.effectiveDate}`;
+      : `${deleteConfirmation.productName} · ${deleteConfirmation.entry.effectiveDate}`;
     const title = isPrice
       ? "Delete this price record?"
-      : `Deactivate ${isCustomer ? "customer" : "product"}?`;
+      : `Delete this ${isCustomer ? "customer" : "product"}?`;
 
     return (
       <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeleteConfirmation(null); }} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setDeleteConfirmation(null); } }}>
@@ -544,12 +605,12 @@ export default function WorkspaceClient({
             <h2 id="delete-confirmation-title" className="mt-4 text-[15px] font-bold text-slate-900">{title}</h2>
             <p className="mt-2 text-[10px] leading-5 text-slate-600"><strong className="text-slate-800">{subject}</strong></p>
             <p id="delete-confirmation-description" className="mt-1 text-[9px] leading-5 text-slate-500">{isPrice
-              ? "This permanently removes the price from the preview. If it is the current price, the previous effective price will become current."
+              ? "This removes the price from the active timeline while retaining its history. If it is current, the previous effective price becomes current."
               : "This removes the record from active lists. The record and its history are retained, and an administrator can restore it later."}</p>
           </div>
           <footer className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
             <button type="button" autoFocus onClick={() => setDeleteConfirmation(null)} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">Cancel</button>
-            <button type="button" onClick={confirmPendingDelete} className={`h-9 rounded-[8px] px-4 text-[9px] font-bold text-white transition focus-visible:outline-none focus-visible:ring-4 ${isPrice ? "bg-rose-600 hover:bg-rose-700 focus-visible:ring-rose-200" : "bg-amber-600 hover:bg-amber-700 focus-visible:ring-amber-200"}`}>{isPrice ? "Delete price record" : "Confirm deactivation"}</button>
+            <button type="button" onClick={() => { void confirmPendingDelete(); }} className={`h-9 rounded-[8px] px-4 text-[9px] font-bold text-white transition focus-visible:outline-none focus-visible:ring-4 ${isPrice ? "bg-rose-600 hover:bg-rose-700 focus-visible:ring-rose-200" : "bg-rose-600 hover:bg-rose-700 focus-visible:ring-rose-200"}`}>{isPrice ? "Delete price record" : "Delete record"}</button>
           </footer>
         </section>
       </div>
@@ -622,6 +683,8 @@ export default function WorkspaceClient({
   }
 
   function renderCustomers() {
+    const canManageCustomers = canRight("edit_customer") || canRight("delete_customer");
+    const canFilterCustomers = canRight("edit_customer");
     const activeCount = customers.filter((customer) => customer.status === "Active").length;
     const inactiveCount = customers.length - activeCount;
     const counts = {
@@ -652,11 +715,12 @@ export default function WorkspaceClient({
             <h1 className="mt-1 text-[24px] font-bold tracking-[-.04em] text-slate-900">Customers</h1>
             <p className="mt-1 text-[12px] text-slate-500">Keep customer records and payment terms clear and up to date.</p>
           </div>
-          {role !== "User" && <button type="button" onClick={() => { setCustomerFormError(""); setCustomerModal(null); setIsAddingCustomer(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[9px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_16px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+          {canRight("add_customer") && <button type="button" onClick={() => { setCustomerFormError(""); setCustomerModal(null); setIsAddingCustomer(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[9px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_16px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
             <span aria-hidden="true" className="text-[16px] leading-none">+</span> Add customer
           </button>}
         </section>
 
+        {customerLoadError && <div role="alert" className="rounded-[10px] border border-rose-200 bg-rose-50 px-4 py-3 text-[11px] text-rose-800">{customerLoadError}</div>}
         {customerNotice && <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-[10px] border border-emerald-100 bg-emerald-50 px-4 py-3 text-[11px] text-emerald-800">
           <span>{customerNotice}</span>
           <button type="button" aria-label="Dismiss customer update" onClick={() => setCustomerNotice("")} className="flex h-7 w-7 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100">×</button>
@@ -687,7 +751,7 @@ export default function WorkspaceClient({
           </div>
 
           <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
-            {role !== "User" ? <div role="group" aria-label="Filter customers by status" className="flex w-fit rounded-[9px] border border-slate-200 p-1">
+            {canFilterCustomers ? <div role="group" aria-label="Filter customers by status" className="flex w-fit rounded-[9px] border border-slate-200 p-1">
               {(["Active", "Inactive", "All"] as const).map((tab) => <button key={tab} type="button" aria-pressed={customerTab === tab} onClick={() => setCustomerTab(tab)} className={`h-8 rounded-[6px] px-3 text-[10px] font-bold transition ${customerTab === tab ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
                 {tab}<span className="ml-1.5 rounded-full bg-white/80 px-1.5 py-0.5 text-[9px]">{counts[tab]}</span>
               </button>)}
@@ -702,7 +766,7 @@ export default function WorkspaceClient({
                 <th scope="col" className="px-5">Customer</th>
                 <th scope="col" className="px-3">Business address</th>
                 <th scope="col" className="px-3">Payment terms</th>
-                {role !== "User" && <><th scope="col" className="px-3">Status</th><th scope="col" className="px-3">Last activity</th></>}
+                {canManageCustomers && <><th scope="col" className="px-3">Status</th><th scope="col" className="px-3">Last activity</th></>}
                 <th scope="col" className="px-5 text-right">Actions</th>
               </tr></thead>
               <tbody>
@@ -715,13 +779,13 @@ export default function WorkspaceClient({
                   </td>
                   <td className="max-w-[260px] px-3 text-slate-500"><span className="block truncate">{customer.address || "No address on file"}</span></td>
                   <td className="px-3"><span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-semibold text-slate-600">{customer.terms}</span></td>
-                  {role !== "User" && <><td className="px-3"><StatusBadge status={customer.status}/></td><td className="max-w-[200px] px-3 text-[9px] leading-4 text-slate-400">{customer.stamp}</td></>}
+                  {canManageCustomers && <><td className="px-3"><StatusBadge status={customer.status}/></td><td className="max-w-[200px] px-3 text-[9px] leading-4 text-slate-400">{customer.stamp}</td></>}
                   <td className="px-5">
                     <div className="flex items-center justify-end gap-1">
                       <button type="button" aria-label={`View ${customer.name}`} onClick={() => setCustomerDetails(customer)} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">View</button>
-                      {role !== "User" && <>
-                        <button type="button" aria-label={`Edit ${customer.name}`} onClick={() => { setCustomerFormError(""); setCustomerModal(customer); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>
-                        <button type="button" aria-label={`${customer.status === "Active" ? "Deactivate" : "Restore"} ${customer.name}`} onClick={() => customer.status === "Active" ? setDeleteConfirmation({ kind: "customer", customer }) : toggleCustomer(customer)} className={`rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${customer.status === "Active" ? "text-rose-600 hover:bg-rose-50" : "text-emerald-700 hover:bg-emerald-50"}`}>{customer.status === "Active" ? "Deactivate" : "Restore"}</button>
+                      {(canRight("edit_customer") || (customer.status === "Active" && canRight("delete_customer")) || (customer.status === "Inactive" && canRight("edit_customer"))) && <>
+                        {canRight("edit_customer") && <button type="button" aria-label={`Edit ${customer.name}`} onClick={() => { setCustomerFormError(""); setCustomerModal(customer); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>}
+                        {customer.status === "Active" ? canRight("delete_customer") && <button type="button" aria-label={`Delete ${customer.name}`} onClick={() => setDeleteConfirmation({ kind: "customer", customer })} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-rose-600 hover:bg-rose-50">Delete</button> : canRight("edit_customer") && <button type="button" aria-label={`Restore ${customer.name}`} onClick={() => toggleCustomer(customer)} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-emerald-700 hover:bg-emerald-50">Restore</button>}
                       </>}
                     </div>
                   </td>
@@ -734,7 +798,7 @@ export default function WorkspaceClient({
                 <p className="mt-3 text-[11px] font-semibold text-slate-800">{customers.length === 0 ? "No customer records yet" : role === "User" && activeCount === 0 ? "No active customers available" : customerQuery.trim() ? "No customers match your search" : `No ${customerTab.toLowerCase()} customers`}</p>
                 <p className="mt-1 text-[9px] text-slate-500">{customers.length === 0 ? "Add a customer to start your directory." : role === "User" && activeCount === 0 ? "There are no active customer records available in this preview." : customerQuery.trim() ? "Try another name, number, address, or payment term." : "Adjust the status filter to see other customer records."}</p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  {customers.length === 0 && role !== "User" ? <button type="button" onClick={() => { setCustomerFormError(""); setIsAddingCustomer(true); }} className="h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first customer</button> : customerQuery.trim() || (role !== "User" && customerTab !== "All") ? <button type="button" onClick={() => { setCustomerQuery(""); setCustomerTab("All"); }} className="h-8 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search and filters</button> : null}
+                  {customers.length === 0 && canRight("add_customer") ? <button type="button" onClick={() => { setCustomerFormError(""); setIsAddingCustomer(true); }} className="h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first customer</button> : customerQuery.trim() || (canFilterCustomers && customerTab !== "All") ? <button type="button" onClick={() => { setCustomerQuery(""); setCustomerTab("All"); }} className="h-8 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search and filters</button> : null}
                 </div>
               </div>
             )}
@@ -742,7 +806,7 @@ export default function WorkspaceClient({
         </section>
 
         {(customerModal || isAddingCustomer) && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) closeCustomerDialogs(); }} onKeyDown={(event) => { if (event.key === "Escape") closeCustomerDialogs(); }}>
-          <form key={customerModal?.code ?? "new-customer"} role="dialog" aria-modal="true" aria-labelledby="customer-form-title" onSubmit={saveCustomer} className="max-h-[92vh] w-full max-w-[560px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+          <form key={customerModal?.code ?? "new-customer"} role="dialog" aria-modal="true" aria-labelledby="customer-form-title" onSubmit={(event) => { void saveCustomer(event).catch(() => setCustomerFormError("Could not save customer. Check your connection and try again.")); }} className="max-h-[92vh] w-full max-w-[560px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
             <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
               <div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">{customerModal ? "Update customer record" : "New customer record"}</p><h2 id="customer-form-title" className="mt-1 text-[17px] font-bold tracking-tight text-slate-900">{customerModal ? "Edit customer" : "Add customer"}</h2><p className="mt-1 text-[10px] text-slate-500">Maintain the core account and payment information.</p></div>
               <button type="button" aria-label="Close customer form" onClick={closeCustomerDialogs} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button>
@@ -751,22 +815,22 @@ export default function WorkspaceClient({
               {customerFormError && <p role="alert" className="rounded-[8px] border border-rose-100 bg-rose-50 px-3 py-2 text-[9px] font-medium text-rose-700">{customerFormError}</p>}
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="text-[11px] font-semibold text-slate-700">Customer number
-                  <input name="code" readOnly value={customerModal?.code ?? `C-${String(customers.length + 1).padStart(3, "0")}`} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[12px] text-slate-600 outline-none"/>
+                  <input name="code" readOnly value={customerModal?.code ?? "Assigned on save"} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[12px] text-slate-600 outline-none"/>
                   <span className="mt-1 block text-[9px] font-normal text-slate-400">Assigned automatically and cannot be changed.</span>
                 </label>
                 <label className="text-[11px] font-semibold text-slate-700">Payment terms
-                  <select name="terms" defaultValue={customerModal?.terms ?? "Net 30"} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[12px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"><option>Net 30</option><option>Net 45</option><option>COD</option><option>Prepaid</option></select>
+                  <select name="terms" defaultValue={customerModal?.terms ?? "Net 30"} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[12px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"><option>COD</option><option>Prepaid</option><option>Net 7</option><option>Net 15</option><option>Net 30</option><option>Net 45</option><option>Net 60</option><option>Net 90</option></select>
                 </label>
                 <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">Customer name
-                  <input name="name" required autoFocus defaultValue={customerModal?.name ?? ""} onChange={() => setCustomerFormError("")} placeholder="Enter registered customer name" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                  <input name="name" required autoFocus defaultValue={customerModal?.name ?? ""} onChange={() => setCustomerFormError("")} placeholder="Enter registered customer name" maxLength={100} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
                 </label>
-                <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">Business address <span className="font-normal text-slate-400">(optional)</span>
-                  <textarea name="address" rows={3} defaultValue={customerModal?.address ?? ""} placeholder="Street, city, region" className="mt-1.5 w-full resize-y rounded-[8px] border border-slate-200 px-3 py-2.5 text-[12px] leading-5 text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">Business address
+                  <textarea name="address" required maxLength={200} rows={3} defaultValue={customerModal?.address ?? ""} placeholder="Street, city, region" className="mt-1.5 w-full resize-y rounded-[8px] border border-slate-200 px-3 py-2.5 text-[12px] leading-5 text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
                 </label>
               </div>
             </div>
             <footer className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
-              <p className="text-[9px] text-slate-400">Changes are stored in this preview only.</p>
+              <p className="text-[9px] text-slate-400">Changes are saved to the shared customer directory.</p>
               <div className="flex gap-2">
                 <button type="button" onClick={closeCustomerDialogs} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button>
                 <button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[10px] font-bold text-white transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">{customerModal ? "Save changes" : "Create customer"}</button>
@@ -800,7 +864,7 @@ export default function WorkspaceClient({
             </div>
             <footer className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
               <button type="button" onClick={closeCustomerDialogs} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50">Close</button>
-              {role !== "User" && <button type="button" onClick={() => { setCustomerFormError(""); setCustomerModal(customerDetails); setCustomerDetails(null); }} className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[10px] font-bold text-white transition hover:bg-[#1d4ed8]">Edit customer</button>}
+              {canRight("edit_customer") && <button type="button" onClick={() => { setCustomerFormError(""); setCustomerModal(customerDetails); setCustomerDetails(null); }} className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[10px] font-bold text-white transition hover:bg-[#1d4ed8]">Edit customer</button>}
             </footer>
           </section>
         </div>}
@@ -810,6 +874,7 @@ export default function WorkspaceClient({
   }
 
   function renderProducts() {
+    const canFilterProducts = canRight("edit_product");
     const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const formatPrice = (amount: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
@@ -835,11 +900,12 @@ export default function WorkspaceClient({
             <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Products</h1>
             <p className="mt-1 text-[11px] text-slate-500">Manage product details and review prices by effective date.</p>
           </div>
-          {role !== "User" && <button type="button" onClick={() => { setProductFormError(""); setProductModal(null); setIsAddingProduct(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8]">
+          {canRight("add_product") && <button type="button" onClick={() => { setProductFormError(""); setProductModal(null); setIsAddingProduct(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8]">
             <span aria-hidden="true" className="text-base leading-none">+</span>Add product
           </button>}
         </section>
 
+        {productLoadError && <div role="alert" className="rounded-[10px] border border-rose-200 bg-rose-50 px-4 py-3 text-[11px] text-rose-800">{productLoadError}</div>}
         {productNotice && <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-[10px] border border-emerald-100 bg-emerald-50 px-4 py-3 text-[11px] text-emerald-800">
           <span>{productNotice}</span>
           <button type="button" aria-label="Dismiss product update" onClick={() => setProductNotice("")} className="flex h-7 w-7 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100">×</button>
@@ -867,7 +933,7 @@ export default function WorkspaceClient({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-2.5">
-            {role !== "User" ? <div role="group" aria-label="Filter products by status" className="flex w-fit rounded-[9px] border border-slate-200 p-1">
+            {canFilterProducts ? <div role="group" aria-label="Filter products by status" className="flex w-fit rounded-[9px] border border-slate-200 p-1">
               {(["Active", "Inactive", "All"] as const).map((tab) => <button key={tab} type="button" aria-pressed={productTab === tab} onClick={() => setProductTab(tab)} className={`h-8 rounded-[6px] px-3 text-[9px] font-bold transition ${productTab === tab ? "bg-blue-50 text-[#1d4ed8]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>{tab}<span className="ml-1.5 opacity-70">{counts[tab]}</span></button>)}
             </div> : <p className="text-[9px] font-semibold text-slate-500">Active product records</p>}
             <p className="text-[9px] text-slate-400">Showing <strong className="text-slate-700">{visibleProducts.length}</strong> of {role === "User" ? activeCount : productTab === "All" ? products.length : counts[productTab]}</p>
@@ -876,19 +942,19 @@ export default function WorkspaceClient({
           <div className="overflow-x-auto">
             {visibleProducts.length > 0 ? (
             <table className="w-full min-w-[760px] text-left">
-              <thead><tr className="h-10 bg-[#f8fafc] text-[8px] font-bold uppercase tracking-[.1em] text-slate-400"><th className="pl-5">Product</th><th className="px-3">Unit</th><th className="px-3">Current price</th>{role !== "User" && <th className="px-3">Status</th>}<th className="px-5 text-right">Actions</th></tr></thead>
+              <thead><tr className="h-10 bg-[#f8fafc] text-[8px] font-bold uppercase tracking-[.1em] text-slate-400"><th className="pl-5">Product</th><th className="px-3">Unit</th><th className="px-3">Current price</th>{(canRight("edit_product") || canRight("delete_product")) && <th className="px-3">Status</th>}<th className="px-5 text-right">Actions</th></tr></thead>
               <tbody>{visibleProducts.map((product) => {
                 const currentPrice = getCurrentPrice(product.code);
                 return <tr key={product.code} className={`h-[68px] border-t border-slate-100 text-[10px] transition hover:bg-slate-50/60 ${product.status === "Inactive" ? "bg-slate-50/60" : ""}`}>
                   <td className="pl-5"><div className="flex items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-violet-50 text-violet-700"><Icon name="box" size={16}/></span><span><span className="block font-bold text-slate-800">{product.description}</span><span className="mt-0.5 block text-[9px] text-slate-400">{product.code}</span></span></div></td>
                   <td className="px-3"><span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-semibold text-slate-600">{product.unit}</span></td>
                   <td className="px-3"><span className={`block font-bold ${currentPrice ? "text-slate-800" : "text-amber-700"}`}>{currentPrice ? formatPrice(currentPrice.amount) : "No price"}</span><span className="mt-0.5 block text-[8px] text-slate-400">{currentPrice ? `Since ${dateLabel(currentPrice.effectiveDate)}` : "Add an effective price"}</span></td>
-                  {role !== "User" && <td className="px-3"><StatusBadge status={product.status}/></td>}
+                  {(canRight("edit_product") || canRight("delete_product")) && <td className="px-3"><StatusBadge status={product.status}/></td>}
                   <td className="px-5"><div className="flex items-center justify-end gap-1">
                     <button type="button" aria-label={`Price history for ${product.description}`} onClick={() => { setPriceNotice(""); setPriceHistoryProduct(product); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Price history</button>
-                    {role !== "User" && <>
-                      <button type="button" aria-label={`Edit ${product.description}`} onClick={() => { setProductFormError(""); setProductModal(product); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>
-                      <button type="button" aria-label={`${product.status === "Active" ? "Deactivate" : "Restore"} ${product.description}`} onClick={() => product.status === "Active" ? setDeleteConfirmation({ kind: "product", product }) : toggleProduct(product)} className={`rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${product.status === "Active" ? "text-rose-600 hover:bg-rose-50" : "text-emerald-700 hover:bg-emerald-50"}`}>{product.status === "Active" ? "Deactivate" : "Restore"}</button>
+                    {(canRight("edit_product") || canRight("delete_product")) && <>
+                      {canRight("edit_product") && <button type="button" aria-label={`Edit ${product.description}`} onClick={() => { setProductFormError(""); setProductModal(product); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>}
+                      {product.status === "Active" ? canRight("delete_product") && <button type="button" aria-label={`Delete ${product.description}`} onClick={() => setDeleteConfirmation({ kind: "product", product })} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-rose-600 hover:bg-rose-50">Delete</button> : canRight("edit_product") && <button type="button" aria-label={`Restore ${product.description}`} onClick={() => toggleProduct(product)} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-emerald-700 hover:bg-emerald-50">Restore</button>}
                     </>}
                   </div></td>
                 </tr>;
@@ -900,28 +966,28 @@ export default function WorkspaceClient({
                 <p className="mt-3 text-[11px] font-semibold text-slate-800">{products.length === 0 ? "No products yet" : role === "User" && activeCount === 0 ? "No active products available" : productQuery.trim() ? "No products match your search" : `No ${productTab.toLowerCase()} products`}</p>
                 <p className="mt-1 text-[9px] text-slate-500">{products.length === 0 ? "Add a product to build your catalog." : role === "User" && activeCount === 0 ? "There are no active products available in this preview." : productQuery.trim() ? "Try another product code, description, or unit." : "Adjust the status filter to see other product records."}</p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  {products.length === 0 && role !== "User" ? <button type="button" onClick={() => { setProductFormError(""); setIsAddingProduct(true); }} className="h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first product</button> : productQuery.trim() || (role !== "User" && productTab !== "All") ? <button type="button" onClick={() => { setProductQuery(""); setProductTab("All"); }} className="h-8 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search and filters</button> : null}
+                  {products.length === 0 && canRight("add_product") ? <button type="button" onClick={() => { setProductFormError(""); setIsAddingProduct(true); }} className="h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first product</button> : productQuery.trim() || (canFilterProducts && productTab !== "All") ? <button type="button" onClick={() => { setProductQuery(""); setProductTab("All"); }} className="h-8 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search and filters</button> : null}
                 </div>
               </div>
             )}
           </div>
-          <div className="border-t border-slate-100 px-5 py-3 text-[8px] text-slate-400">Product and price changes are saved in this preview only and reset on refresh.</div>
+          <div className="border-t border-slate-100 px-5 py-3 text-[8px] text-slate-400">Product records and prices are saved to the shared catalog.</div>
         </section>
 
         {(productModal || isAddingProduct) && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) { setProductModal(null); setIsAddingProduct(false); } }} onKeyDown={(event) => { if (event.key === "Escape") { setProductModal(null); setIsAddingProduct(false); } }}>
-          <form key={productModal?.code ?? "new-product"} role="dialog" aria-modal="true" aria-labelledby="product-form-title" onSubmit={saveProduct} className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
+          <form key={productModal?.code ?? "new-product"} role="dialog" aria-modal="true" aria-labelledby="product-form-title" onSubmit={(event) => { void saveProduct(event).catch(() => setProductFormError("Could not save product. Check your connection and try again.")); }} className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
             <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4 sm:px-6"><div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">{productModal ? "Update catalog record" : "New catalog record"}</p><h2 id="product-form-title" className="mt-1 text-[16px] font-bold tracking-tight text-slate-900">{productModal ? "Edit product" : "Add product"}</h2><p className="mt-1 text-[9px] text-slate-500">Keep product descriptions and units consistent across the catalog.</p></div><button type="button" aria-label="Close product form" onClick={() => { setProductModal(null); setIsAddingProduct(false); setProductFormError(""); }} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button></header>
             <div className="grid gap-4 px-5 py-5 sm:px-6">
               {productFormError && <p role="alert" className="rounded-[8px] border border-rose-100 bg-rose-50 px-3 py-2 text-[9px] font-medium text-rose-700">{productFormError}</p>}
               <label className="text-[10px] font-semibold text-slate-700">Product code
-                <input readOnly value={productModal?.code ?? `P-${String(products.reduce((highest, product) => Math.max(highest, Number(product.code.match(/\d+$/)?.[0] ?? 0)), 0) + 1).padStart(3, "0")}`} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[11px] text-slate-600 outline-none"/>
+                <input readOnly value={productModal?.code ?? "Assigned on save"} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[11px] text-slate-600 outline-none"/>
                 <span className="mt-1 block text-[8px] font-normal text-slate-400">Assigned automatically and cannot be changed.</span>
               </label>
               <label className="text-[10px] font-semibold text-slate-700">Product description
-                <input name="description" required autoFocus defaultValue={productModal?.description ?? ""} onChange={() => setProductFormError("")} placeholder="Enter product description" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                <input name="description" required autoFocus defaultValue={productModal?.description ?? ""} onChange={() => setProductFormError("")} placeholder="Enter product description" maxLength={150} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
               </label>
               <label className="text-[10px] font-semibold text-slate-700">Unit of measure
-                <input name="unit" required defaultValue={productModal?.unit ?? ""} onChange={() => setProductFormError("")} placeholder="e.g. pcs, kg, meter" className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                <select name="unit" required defaultValue={productModal?.unit ?? "unit"} onChange={() => setProductFormError("")} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">{["unit", "pc", "pcs", "set", "box", "pack", "pair", "roll", "meter", "kg", "liter"].map((unit) => <option key={unit}>{unit}</option>)}</select>
               </label>
             </div>
             <footer className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6"><p className="text-[8px] text-slate-400">Current price is managed in Price history.</p><div className="flex gap-2"><button type="button" onClick={() => { setProductModal(null); setIsAddingProduct(false); setProductFormError(""); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button><button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[9px] font-bold text-white transition hover:bg-[#1d4ed8]">{productModal ? "Save changes" : "Create product"}</button></div></footer>
@@ -932,9 +998,10 @@ export default function WorkspaceClient({
           <section role="dialog" aria-modal="true" aria-labelledby="price-history-title" className="max-h-[92vh] w-full max-w-[850px] overflow-hidden rounded-[16px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.3)]">
             <header className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
               <div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Product pricing / {selectedProduct.code}</p><h2 id="price-history-title" className="mt-1 text-[16px] font-bold tracking-tight text-slate-900">Price history</h2><p className="mt-1 text-[10px] text-slate-500">{selectedProduct.description} <span className="mx-1 text-slate-300">·</span> Unit: {selectedProduct.unit}</p></div>
-              <div className="flex items-center gap-2">{role !== "User" && <button type="button" aria-label="Add price" onClick={() => { setPriceNotice(""); setPriceFormError(""); setPriceForm({ productCode: selectedProduct.code, entry: null }); }} className="inline-flex h-9 items-center gap-1.5 rounded-[9px] bg-[#2563eb] px-3 text-[9px] font-bold text-white transition hover:bg-[#1d4ed8]"><span aria-hidden="true" className="text-base leading-none">+</span>Add price</button>}<button type="button" aria-label="Close price history" onClick={() => setPriceHistoryProduct(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button></div>
+              <div className="flex items-center gap-2">{canRight("add_price") && <button type="button" aria-label="Add price" onClick={() => { setPriceNotice(""); setPriceFormError(""); setPriceForm({ productCode: selectedProduct.code, entry: null }); }} className="inline-flex h-9 items-center gap-1.5 rounded-[9px] bg-[#2563eb] px-3 text-[9px] font-bold text-white transition hover:bg-[#1d4ed8]"><span aria-hidden="true" className="text-base leading-none">+</span>Add price</button>}<button type="button" aria-label="Close price history" onClick={() => setPriceHistoryProduct(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">×</button></div>
             </header>
             <div className="max-h-[calc(92vh-150px)] overflow-y-auto p-5 sm:p-6">
+              {priceLoadError && <div role="alert" className="mb-4 rounded-[9px] border border-rose-200 bg-rose-50 px-3 py-2.5 text-[9px] text-rose-800">{priceLoadError}</div>}
               {priceNotice && <div role="status" aria-live="polite" className="mb-4 flex items-center justify-between gap-3 rounded-[9px] border border-blue-100 bg-blue-50 px-3 py-2.5 text-[9px] text-blue-800"><span>{priceNotice}</span><button type="button" aria-label="Dismiss price update" onClick={() => setPriceNotice("")} className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-blue-100">×</button></div>}
               <section aria-label="Current product price" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <article className="rounded-[10px] border border-slate-200 bg-slate-50/70 p-3.5"><p className="text-[8px] font-semibold uppercase tracking-wide text-slate-400">Current price</p><p className="mt-1.5 text-[18px] font-bold tracking-tight text-slate-900">{selectedCurrentPrice ? formatPrice(selectedCurrentPrice.amount) : "Not set"}</p></article>
@@ -953,20 +1020,20 @@ export default function WorkspaceClient({
                         <td className="pl-4 font-semibold text-slate-700">{dateLabel(entry.effectiveDate)}</td>
                         <td className="px-3 font-bold text-slate-900">{formatPrice(entry.amount)}</td>
                         <td className="px-3"><span className={`inline-flex rounded-full px-2 py-1 text-[8px] font-bold ${statusClass}`}>{status}</span></td>
-                        <td className="px-4"><div className="flex justify-end gap-1"><button type="button" aria-label={`Edit price effective ${entry.effectiveDate}`} disabled={role === "User"} onClick={() => { setPriceFormError(""); setPriceForm({ productCode: entry.productCode, entry }); }} className="rounded-[7px] px-2.5 py-1.5 text-[8px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 disabled:hidden">Edit</button><button type="button" aria-label={`Delete price effective ${entry.effectiveDate}`} disabled={role === "User"} onClick={() => setDeleteConfirmation({ kind: "price", entry, productName: selectedProduct.description })} className="rounded-[7px] px-2.5 py-1.5 text-[8px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:hidden">Delete</button></div></td>
+                        <td className="px-4"><div className="flex justify-end gap-1"><button type="button" aria-label={`Edit price effective ${entry.effectiveDate}`} hidden={!canRight("edit_price")} onClick={() => { setPriceFormError(""); setPriceForm({ productCode: entry.productCode, entry }); }} className="rounded-[7px] px-2.5 py-1.5 text-[8px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 disabled:hidden">Edit</button><button type="button" aria-label={`Delete price effective ${entry.effectiveDate}`} hidden={!canRight("delete_price")} onClick={() => setDeleteConfirmation({ kind: "price", entry, productName: selectedProduct.description })} className="rounded-[7px] px-2.5 py-1.5 text-[8px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:hidden">Delete</button></div></td>
                       </tr>;
                     })}</tbody>
                   </table>
-                  {selectedPriceEntries.length === 0 && <div className="px-4 py-10 text-center"><p className="text-[10px] font-semibold text-slate-700">No price history yet</p><p className="mt-1 text-[9px] text-slate-400">{role === "User" ? "No prices have been added to this product." : "Add a price with its effective date to establish the current price."}</p>{role !== "User" && <button type="button" onClick={() => { setPriceNotice(""); setPriceFormError(""); setPriceForm({ productCode: selectedProduct.code, entry: null }); }} className="mt-3 h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first price</button>}</div>}
+                  {selectedPriceEntries.length === 0 && <div className="px-4 py-10 text-center"><p className="text-[10px] font-semibold text-slate-700">No price history yet</p><p className="mt-1 text-[9px] text-slate-400">{role === "User" ? "No prices have been added to this product." : "Add a price with its effective date to establish the current price."}</p>{canRight("add_price") && <button type="button" onClick={() => { setPriceNotice(""); setPriceFormError(""); setPriceForm({ productCode: selectedProduct.code, entry: null }); }} className="mt-3 h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first price</button>}</div>}
                 </div>
               </div>
-              <p className="mt-3 text-[8px] leading-4 text-slate-400">Price records are preview-only. Deleting a record requires confirmation, and removing the current price may promote the previous effective price.</p>
+              <p className="mt-3 text-[8px] leading-4 text-slate-400">Price changes are saved to the catalog. Deleted prices are retained in the history and no longer affect the current price.</p>
             </div>
           </section>
         </div>}
 
         {priceForm && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) { setPriceForm(null); setPriceFormError(""); } }} onKeyDown={(event) => { if (event.key === "Escape") { setPriceForm(null); setPriceFormError(""); } }}>
-          <form key={priceForm.entry?.id ?? `${priceForm.productCode}-new-price`} role="dialog" aria-modal="true" aria-labelledby="price-form-title" onSubmit={savePrice} className="w-full max-w-[430px] overflow-hidden rounded-[15px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.32)]">
+          <form key={priceForm.entry?.id ?? `${priceForm.productCode}-new-price`} role="dialog" aria-modal="true" aria-labelledby="price-form-title" onSubmit={(event) => { void savePrice(event).catch(() => setPriceFormError("Could not save price. Check your connection and try again.")); }} className="w-full max-w-[430px] overflow-hidden rounded-[15px] border border-white/70 bg-white shadow-[0_28px_90px_rgba(15,23,42,.32)]">
             <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4"><div><p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#0f766e]">{priceForm.entry ? "Revise product price" : "New effective price"}</p><h2 id="price-form-title" className="mt-1 text-[15px] font-bold text-slate-900">{priceForm.entry ? "Edit price" : "Add price"}</h2><p className="mt-1 text-[9px] text-slate-500">{selectedProduct?.description}</p></div><button type="button" aria-label="Close price form" onClick={() => { setPriceForm(null); setPriceFormError(""); }} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100">×</button></header>
             <div className="space-y-4 px-5 py-5">
               {priceFormError && <p role="alert" className="rounded-[8px] border border-rose-100 bg-rose-50 px-3 py-2 text-[9px] font-medium text-rose-700">{priceFormError}</p>}
@@ -989,7 +1056,6 @@ export default function WorkspaceClient({
   function renderSales() {
     const activeCustomers = customers.filter((customer) => customer.status === "Active");
     const activeProducts = products.filter((product) => product.status === "Active");
-    const employees = ["Juan Reyes", "Maria Santos", "Lea Cruz"];
     const formatCurrency = (amount: number) => new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
@@ -999,8 +1065,9 @@ export default function WorkspaceClient({
       day: "numeric",
       year: "numeric",
     });
-    const salesValue = calculateSaleTotal(sales.map((sale) => ({ quantity: 1, unitPrice: sale.total })));
-    const averageSale = sales.length ? salesValue / sales.length : 0;
+    const activeSales = sales.filter(sale => sale.status !== "Inactive");
+    const salesValue = calculateSaleTotal(activeSales.map((sale) => ({ quantity: 1, unitPrice: sale.total })));
+    const averageSale = activeSales.length ? salesValue / activeSales.length : 0;
 
     if (saleDraft) {
       const customer = customers.find((item) => item.code === saleDraft.customerCode);
@@ -1074,8 +1141,8 @@ export default function WorkspaceClient({
                       <input aria-label="Sales date" type="date" value={saleDraft.saleDate} onChange={(event) => updateDraft({ saleDate: event.target.value })} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
                     </label>
                     <label className="text-[10px] font-semibold text-slate-700">Sales employee
-                      <select aria-label="Sales employee" value={saleDraft.employeeName} onChange={(event) => updateDraft({ employeeName: event.target.value })} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">
-                        {employees.map((employee) => <option key={employee}>{employee}</option>)}
+                      <select aria-label="Sales employee" value={saleDraft.employeeCode} onChange={(event) => updateDraft({ employeeCode: event.target.value })} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">
+                        <option value="">Select an active employee</option>{saleEmployees.map((employee) => <option key={employee.employee_code} value={employee.employee_code}>{employee.full_name} · {employee.employee_code}</option>)}
                       </select>
                     </label>
                   </div>
@@ -1200,11 +1267,12 @@ export default function WorkspaceClient({
             <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Sales</h1>
             <p className="mt-1 text-[11px] text-slate-500">Review transactions and create sales with itemized product lines.</p>
           </div>
-          {role !== "User" && <button type="button" onClick={startSaleDraft} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+          {canRight("add_sale") && <button type="button" onClick={startSaleDraft} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
             <span aria-hidden="true" className="text-base leading-none">+</span>New sale
           </button>}
         </section>
 
+        {salesLoadError && <p role="alert" className="rounded-lg border border-rose-100 bg-rose-50 px-4 py-3 text-xs text-rose-700">{salesLoadError}</p>}
         {saleNotice && <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-[10px] border border-emerald-100 bg-emerald-50 px-4 py-3 text-[10px] text-emerald-800">
           <span>{saleNotice}</span>
           <button type="button" aria-label="Dismiss sale update" onClick={() => setSaleNotice("")} className="flex h-7 w-7 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100">×</button>
@@ -1212,7 +1280,7 @@ export default function WorkspaceClient({
 
         <section aria-label="Sales summary" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {[
-            { label: "Transactions", value: sales.length, helper: "Sales recorded in this preview", icon: "cart" },
+            { label: "Transactions", value: activeSales.length, helper: "Active sales transactions", icon: "cart" },
             { label: "Sales value", value: formatCurrency(salesValue), helper: "Combined transaction total", icon: "chart" },
             { label: "Average sale", value: formatCurrency(averageSale), helper: "Average value per transaction", icon: "box" },
           ].map((stat) => <article key={stat.label} className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
@@ -1224,30 +1292,33 @@ export default function WorkspaceClient({
         <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
           <header className="border-b border-slate-100 px-5 py-4 sm:px-6">
             <h2 className="text-[12px] font-bold text-slate-900">Sales transactions</h2>
-            <p className="mt-1 text-[9px] text-slate-400">New sales and line items are saved to this page preview only.</p>
+            <p className="mt-1 text-[9px] text-slate-400">Transactions, price snapshots, and status changes are stored in the database.</p>
+            <input aria-label="Search sales" value={salesQuery} onChange={(event)=>setSalesQuery(event.target.value)} placeholder="Search transaction, customer, or salesperson" className="mt-3 h-9 w-full max-w-sm rounded-lg border border-slate-200 px-3 text-xs outline-none focus:border-blue-500"/>
           </header>
           {sales.length ? <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left">
               <thead><tr className="h-10 bg-slate-50 text-[8px] font-bold uppercase tracking-[.1em] text-slate-400">
-                <th className="px-5">Transaction</th><th className="px-3">Customer</th><th className="px-3">Sales date</th><th className="px-3">Employee</th><th className="px-3 text-center">Line items</th><th className="px-5 text-right">Total (USD)</th>
+                <th className="px-5">Transaction</th><th className="px-3">Customer</th><th className="px-3">Sales date</th><th className="px-3">Employee</th><th className="px-3 text-center">Line items</th><th className="px-5 text-right">Total (USD)</th><th className="px-4">Status / actions</th>
               </tr></thead>
               <tbody>
-                {sales.map((sale) => <tr key={sale.code} className="h-[58px] border-t border-slate-100 text-[10px] transition hover:bg-slate-50/70">
-                  <td className="px-5 font-bold text-slate-700">{sale.code}</td>
+                {sales.filter(s=>canRight("delete_sale")||canRight("edit_sale")||s.status!=="Inactive").map((sale) => <tr key={sale.code} className="h-[58px] border-t border-slate-100 text-[10px] transition hover:bg-slate-50/70">
+                  <td className="px-5"><button type="button" onClick={()=>setSelectedSaleCode(selectedSaleCode===sale.code?"":sale.code)} className="font-bold text-blue-700 underline">{sale.code}</button></td>
                   <td className="px-3 font-semibold text-slate-700">{sale.customerName}</td>
                   <td className="px-3 text-slate-500">{formatDate(sale.saleDate)}</td>
                   <td className="px-3 text-slate-500">{sale.employeeName}</td>
                   <td className="px-3 text-center text-slate-500">{sale.lineItems.length || "—"}</td>
                   <td className="px-5 text-right font-bold text-slate-800">{formatCurrency(sale.total)}</td>
+                  <td className="px-4"><span className="mr-2 text-[9px] text-slate-500">{sale.status??"Active"}</span>{(sale.status==="Inactive"?canRight("edit_sale"):canRight("delete_sale"))&&<button type="button" className="text-blue-700 underline" onClick={async()=>{const action=sale.status==="Inactive"?"restore":"delete";const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({action})});if(res.ok)await loadSales();else setSalesLoadError(await apiError(res));}}>{sale.status==="Inactive"?"Restore":"Delete"}</button>}</td>
                 </tr>)}
               </tbody>
             </table>
           </div> : <div className="px-5 py-12 text-center">
             <p className="text-[11px] font-semibold text-slate-700">No sales recorded</p>
             <p className="mt-1 text-[9px] text-slate-400">Create a sale to see its transaction summary here.</p>
-            {role !== "User" && <button type="button" onClick={startSaleDraft} className="mt-3 h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Create first sale</button>}
+            {canRight("add_sale") && <button type="button" onClick={startSaleDraft} className="mt-3 h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Create first sale</button>}
           </div>}
-          <footer className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[8px] leading-4 text-slate-500 sm:px-6">Preview only. Transaction data resets when the page is refreshed.</footer>
+          {selectedSaleCode&&(()=>{const sale=sales.find(x=>x.code===selectedSaleCode);if(!sale)return null;const canSeeLines=canRight("view_sale_detail")||canRight("edit_sale_detail")||canRight("delete_sale_detail");return <section className="border-t border-slate-100 p-5"><div className="flex items-center justify-between"><div><h3 className="text-sm font-bold text-slate-900">Sale details · {sale.code}</h3><p className="text-xs text-slate-500">Unit price is looked up from price history using this transaction&apos;s sales date.</p></div><button type="button" onClick={()=>setSelectedSaleCode("")} className="text-sm text-slate-500">Close</button></div>{canSeeLines||canRight("add_sale_detail")?<>{canSeeLines?<div className="mt-3 divide-y rounded-lg border">{sale.lineItems.map(line=><div key={line.id} className="flex flex-wrap items-center gap-3 p-3 text-xs"><span className="min-w-40 flex-1">{line.productCode} · {line.description}</span>{editingDetail?.id===line.id?<><select aria-label="Edit detail product" className="rounded border p-2" value={editingDetail.productCode} onChange={e=>setEditingDetail({...editingDetail,productCode:e.target.value})}>{products.filter(p=>p.status==="Active").map(p=><option key={p.code} value={p.code}>{p.code} · {p.description}</option>)}</select><input aria-label="Edit detail quantity" className="w-20 rounded border p-2" type="number" min="1" step="1" value={editingDetail.quantity} onChange={e=>setEditingDetail({...editingDetail,quantity:e.target.value})}/><button type="button" className="text-blue-700" onClick={async()=>{const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}/details`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({id:line.id,prod_code:editingDetail.productCode,quantity:Number(editingDetail.quantity)})});if(!res.ok)setSalesLoadError(await apiError(res));else{setEditingDetail(null);await loadSales();}}}>Save</button></>:<><span>{line.quantity} × {formatCurrency(line.unitPrice)} = <b>{formatCurrency(line.quantity*line.unitPrice)}</b></span>{canRight("edit_sale_detail")&&<button type="button" className="text-blue-700 underline" onClick={()=>setEditingDetail({id:line.id,productCode:line.productCode,quantity:String(line.quantity)})}>Edit</button>}{canRight("delete_sale_detail")&&<button type="button" className="text-rose-700 underline" onClick={async()=>{const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}/details?id=${line.id}`,{method:"DELETE"});if(!res.ok)setSalesLoadError(await apiError(res));else await loadSales();}}>Delete</button>}</>}</div>)}</div>:<p className="mt-3 text-xs text-slate-500">Existing lines are hidden because View Sale Detail is not granted.</p>}{canRight("add_sale_detail")&&<form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={async e=>{e.preventDefault();const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}/details`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({prod_code:detailProduct,quantity:Number(detailQuantity)})});if(!res.ok)setSalesLoadError(await apiError(res));else{setDetailProduct("");setDetailQuantity("1");await loadSales();}}}><label className="text-xs font-semibold">Add product<select className="mt-1 block min-w-64 rounded border p-2" required value={detailProduct} onChange={e=>setDetailProduct(e.target.value)}><option value="">Choose active product</option>{products.filter(p=>p.status==="Active").map(p=><option key={p.code} value={p.code}>{p.code} · {p.description}</option>)}</select></label><label className="text-xs font-semibold">Quantity<input className="mt-1 block w-24 rounded border p-2" type="number" min="1" step="1" required value={detailQuantity} onChange={e=>setDetailQuantity(e.target.value)}/></label><button className="h-9 rounded bg-blue-600 px-4 text-xs font-semibold text-white">Add item</button></form>}<p className="mt-3 text-right text-sm font-bold">Transaction total: {formatCurrency(sale.total)}</p></>:<p className="mt-3 text-xs text-amber-700">Sale detail access is required to continue.</p>}</section>})()}
+          <footer className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[8px] leading-4 text-slate-500 sm:px-6">Transactions are stored in the database; deleted records remain available for authorized restoration.</footer>
         </section>
       </div>
     );
@@ -1264,7 +1335,7 @@ export default function WorkspaceClient({
       year: "numeric",
     });
     const today = getTodayDate();
-    const balanceRows = sales.map((sale) => {
+    const balanceRows = sales.filter(sale => sale.status !== "Inactive").map((sale) => {
       const customer = customers.find((item) => item.code === sale.customerCode);
       const salePayments = payments.filter((payment) => payment.saleCode === sale.code);
       const balance = calculateBalance(sale.total, salePayments);
@@ -1279,6 +1350,11 @@ export default function WorkspaceClient({
       };
     });
     const openBalanceRows = balanceRows.filter((row) => row.balance > 0);
+    const customerBalanceRows = [...balanceRows.reduce((map, row) => {
+      const current = map.get(row.sale.customerCode) ?? { code: row.sale.customerCode, name: row.sale.customerName, sales: 0, total: 0, paid: 0, balance: 0 };
+      current.sales += 1; current.total += row.sale.total; current.paid += row.paid; current.balance += row.balance; map.set(row.sale.customerCode, current); return map;
+    }, new Map<string, {code:string;name:string;sales:number;total:number;paid:number;balance:number}>()).values()]
+      .filter(row => `${row.code} ${row.name}`.toLowerCase().includes(paymentQuery.trim().toLowerCase()));
     const totalCollected = payments.reduce((total, payment) => total + payment.amount, 0);
     const totalOutstanding = openBalanceRows.reduce((total, row) => total + row.balance, 0);
     const overdueBalance = openBalanceRows
@@ -1389,7 +1465,7 @@ export default function WorkspaceClient({
             <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Payments &amp; balances</h1>
             <p className="mt-1 text-[11px] text-slate-500">Review payment history and customer balances from recorded sales.</p>
           </div>
-          {role !== "User" && <div className="flex flex-col items-start gap-1 sm:items-end">
+          {canRight("edit_sale") && <div className="flex flex-col items-start gap-1 sm:items-end">
             <button type="button" disabled={!openBalanceRows.length} onClick={startPaymentDraft} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-50">
               <span aria-hidden="true" className="text-base leading-none">+</span>Record payment
             </button>
@@ -1489,8 +1565,12 @@ export default function WorkspaceClient({
                 {paymentQuery && <button type="button" onClick={() => setPaymentQuery("")} className="mt-3 h-8 rounded-[8px] border border-slate-200 px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search</button>}
               </div>}
             </section>
+            <section aria-label="Customer balances" className="overflow-hidden rounded-[12px] border border-[#e7eaf0]">
+              <header className="border-b border-slate-100 px-4 py-4"><h2 className="text-[12px] font-bold text-slate-900">Customer balances</h2><p className="mt-1 text-[9px] text-slate-400">Totals across all active transactions for each customer.</p></header>
+              {customerBalanceRows.length?<div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left"><thead><tr className="h-10 bg-slate-50 text-[8px] font-bold uppercase tracking-[.1em] text-slate-400"><th className="px-4">Customer</th><th className="px-3 text-center">Sales</th><th className="px-3 text-right">Sales total</th><th className="px-3 text-right">Paid</th><th className="px-4 text-right">Balance due</th></tr></thead><tbody>{customerBalanceRows.map(row=><tr key={row.code} className="h-12 border-t border-slate-100 text-[10px]"><td className="px-4 font-semibold">{row.name}</td><td className="px-3 text-center">{row.sales}</td><td className="px-3 text-right">{formatCurrency(row.total)}</td><td className="px-3 text-right">{formatCurrency(row.paid)}</td><td className="px-4 text-right font-bold">{formatCurrency(row.balance)}</td></tr>)}</tbody></table></div>:<p className="p-6 text-center text-xs text-slate-500">No customer balance records.</p>}
+            </section>
           </section>}
-          <footer className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[8px] leading-4 text-slate-500 sm:px-6">Preview only. Payment entries and balances are held in page state and reset on refresh; no funds are processed.</footer>
+          <footer className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[8px] leading-4 text-slate-500 sm:px-6">Payment entries and balances are stored in the database. Recording a payment updates the sale&apos;s remaining balance immediately.</footer>
         </div>
       </div>
     );
