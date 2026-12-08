@@ -105,6 +105,16 @@ The interactive screens in `src/components/hr-organization-screens.tsx` are the 
 - User preview can inspect active catalog entries and price history but cannot add or change records. Product and price changes live in React page state and reset on refresh.
 - After adding a product, the catalog clears the prior search and returns to Active so the new record is visible; editing preserves the current view.
 
+### Sales entry and line items (Sprint 4 wireframe)
+
+**Design rationale:** Keep sales entry focused on transaction details, itemized quantities, and a continuously updated total. Use the product's latest price effective on the selected sales date; do not imply that taxes or discounts are included.
+
+**Layout and component structure:** Managers can start a sale from the Sales directory. The form collects an active customer, sales date, and optional employee, then presents editable product lines with quantity, effective unit price, line total, and remove action. A summary panel repeats the selected customer/date and line count, subtotal, and total. On phone widths, each line becomes a stacked card; at wider breakpoints, the editable rows use a horizontally scrollable table.
+
+**Key interactions and role differences:** Add/remove lines, change quantities, and select products to update line and sale totals immediately. Products with no price effective on the selected date cannot be selected. Customer, at least one priced product, and positive quantities are required before saving; the user can cancel and return to Sales. The sales date determines price lookup, including after date changes. User preview is read-only and cannot create a sale.
+
+**Prototype boundary:** Sales and line items are client-side preview state only; saving appends to the in-memory transaction list and refresh clears it. No API/database persistence, tax, discounts, inventory reservation, or payment behavior is implemented. Production integration must revalidate customer/product status and effective prices on the server and persist the transaction and its lines atomically.
+
 ### Human Resources — Departments and Jobs (Sprint 3 hi-fi mockups)
 
 **Design rationale:** Keep organization structure easy to scan and maintain with distinct department and job directories, visible active/inactive status, and employee counts. Job screens intentionally omit salary details; those belong to permission-controlled employee history.
@@ -202,6 +212,10 @@ Before production use:
 - Search products with no matches and confirm the empty state offers a clear-filter action. Submit whitespace-only product data and verify the inline error.
 - Open product price history; add, edit, and delete an effective-dated price; verify current price uses the latest effective date on or before today and future dates remain Scheduled.
 - Confirm deleting a customer/product asks before deactivation, deleting a price asks before removal, and Cancel leaves each record unchanged.
+- In Sales, start a new sale, verify active customers and employees are selectable, and confirm product choices use the latest price effective on the chosen sales date. Products without an effective price are disabled.
+- Verify changing products and quantities updates line totals, subtotal, and total; adding/removing lines updates the line count; zero/negative quantities and missing required details block saving.
+- Save a valid sale and confirm it appears in the Sales directory; cancel a draft and confirm it is not added. Verify User preview cannot start or save a sale.
+- At phone width, verify line-item cards remain within the page with no document-level horizontal scrolling; at wider widths, verify the table scrolls within its own container.
 - Search and each user status filter update the directory and counts.
 - Approve, block, and unblock update the demo row state.
 - In the rights editor, toggle one right, switch modules, and confirm the draft remains; save and reopen to confirm it persists for the page session.

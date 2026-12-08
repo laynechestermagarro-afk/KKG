@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { HROrganizationScreens } from "@/components/hr-organization-screens";
+import { calculateSaleTotal, getPriceEntryAsOf } from "@/lib/sales-pricing";
 
 type Role = "Superadmin" | "Admin" | "User";
 type ModuleName =
@@ -36,6 +37,38 @@ type PriceEntry = {
   productCode: string;
   amount: number;
   effectiveDate: string;
+};
+
+type SaleLineItem = {
+  id: number;
+  productCode: string;
+  description: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+};
+
+type SaleRecord = {
+  code: string;
+  customerCode: string;
+  customerName: string;
+  saleDate: string;
+  employeeName: string;
+  lineItems: SaleLineItem[];
+  total: number;
+};
+
+type SaleDraftLine = {
+  id: number;
+  productCode: string;
+  quantity: number;
+};
+
+type SaleDraft = {
+  customerCode: string;
+  saleDate: string;
+  employeeName: string;
+  lineItems: SaleDraftLine[];
 };
 
 type DeleteConfirmation =
@@ -148,6 +181,15 @@ export default function Home() {
     { id: "price-004", productCode: "P-002", amount: 48.5, effectiveDate: "2026-10-01" },
     { id: "price-005", productCode: "P-003", amount: 28, effectiveDate: "2026-03-15" },
   ]);
+  const [sales, setSales] = useState<SaleRecord[]>([
+    { code: "T-001", customerCode: "C-001", customerName: "Acme Corporation", saleDate: "2026-10-01", employeeName: "Juan Reyes", lineItems: [], total: 234.5 },
+    { code: "T-002", customerCode: "C-002", customerName: "Globex Industries", saleDate: "2026-10-02", employeeName: "Maria Santos", lineItems: [], total: 510 },
+    { code: "T-003", customerCode: "C-003", customerName: "Soylent LLC", saleDate: "2026-10-03", employeeName: "Juan Reyes", lineItems: [], total: 140 },
+  ]);
+  const [saleDraft, setSaleDraft] = useState<SaleDraft | null>(null);
+  const [nextSaleLineId, setNextSaleLineId] = useState(2);
+  const [saleFormError, setSaleFormError] = useState("");
+  const [saleNotice, setSaleNotice] = useState("");
 
   const visibleItems = role === "Superadmin"
     ? navItems
@@ -215,6 +257,81 @@ export default function Home() {
     setActiveModule(module);
     setSidebarOpen(false);
     setNotificationsOpen(false);
+  }
+
+  function startSaleDraft() {
+    if (role === "User") return;
+    const now = new Date();
+    const saleDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    setSaleDraft({
+      customerCode: "",
+      saleDate,
+      employeeName: "Juan Reyes",
+      lineItems: [{ id: 1, productCode: "", quantity: 1 }],
+    });
+    setNextSaleLineId(2);
+    setSaleFormError("");
+    setSaleNotice("");
+  }
+
+  function saveSale(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (role === "User" || !saleDraft) return;
+
+    const customer = customers.find((item) => item.code === saleDraft.customerCode && item.status === "Active");
+    if (!customer) {
+      setSaleFormError("Choose an active customer before saving.");
+      return;
+    }
+    if (!saleDraft.saleDate) {
+      setSaleFormError("Choose a sales date before saving.");
+      return;
+    }
+    if (!saleDraft.lineItems.length) {
+      setSaleFormError("Add at least one line item before saving.");
+      return;
+    }
+
+    const lineItems: SaleLineItem[] = [];
+    for (const [index, line] of saleDraft.lineItems.entries()) {
+      const product = products.find((item) => item.code === line.productCode && item.status === "Active");
+      const priceEntry = getPriceEntryAsOf(priceEntries, line.productCode, saleDraft.saleDate);
+      if (!product || !priceEntry || !Number.isFinite(priceEntry.amount) || priceEntry.amount <= 0) {
+        setSaleFormError(`Choose an active product with a price effective on the sales date for line ${index + 1}.`);
+        return;
+      }
+      if (!Number.isInteger(line.quantity) || line.quantity < 1) {
+        setSaleFormError(`Enter a whole-number quantity of at least 1 for line ${index + 1}.`);
+        return;
+      }
+      lineItems.push({
+        id: line.id,
+        productCode: product.code,
+        description: product.description,
+        unit: product.unit,
+        quantity: line.quantity,
+        unitPrice: priceEntry.amount,
+      });
+    }
+
+    const nextNumber = sales.reduce((highest, sale) => {
+      const number = Number(sale.code.match(/\d+$/)?.[0] ?? 0);
+      return Math.max(highest, number);
+    }, 0) + 1;
+    const record: SaleRecord = {
+      code: `T-${String(nextNumber).padStart(3, "0")}`,
+      customerCode: customer.code,
+      customerName: customer.name,
+      saleDate: saleDraft.saleDate,
+      employeeName: saleDraft.employeeName,
+      lineItems,
+      total: calculateSaleTotal(lineItems),
+    };
+
+    setSales((current) => [record, ...current]);
+    setSaleDraft(null);
+    setSaleFormError("");
+    setSaleNotice(`${record.code} was added in this preview.`);
   }
 
   function saveCustomer(event: FormEvent<HTMLFormElement>) {
@@ -624,9 +741,7 @@ export default function Home() {
     const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const formatPrice = (amount: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
-    const getCurrentPrice = (productCode: string) => priceEntries
-      .filter((entry) => entry.productCode === productCode && entry.effectiveDate <= today)
-      .sort((left, right) => right.effectiveDate.localeCompare(left.effectiveDate))[0];
+    const getCurrentPrice = (productCode: string) => getPriceEntryAsOf(priceEntries, productCode, today);
     const activeCount = products.filter((product) => product.status === "Active").length;
     const inactiveCount = products.length - activeCount;
     const missingPriceCount = products.filter((product) => product.status === "Active" && !getCurrentPrice(product.code)).length;
@@ -799,6 +914,273 @@ export default function Home() {
     );
   }
 
+  function renderSales() {
+    const activeCustomers = customers.filter((customer) => customer.status === "Active");
+    const activeProducts = products.filter((product) => product.status === "Active");
+    const employees = ["Juan Reyes", "Maria Santos", "Lea Cruz"];
+    const formatCurrency = (amount: number) => new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+    }).format(amount);
+    const formatDate = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+    const salesValue = calculateSaleTotal(sales.map((sale) => ({ quantity: 1, unitPrice: sale.total })));
+    const averageSale = sales.length ? salesValue / sales.length : 0;
+
+    if (saleDraft) {
+      const customer = customers.find((item) => item.code === saleDraft.customerCode);
+      const draftTotal = calculateSaleTotal(saleDraft.lineItems.map((line) => ({
+        quantity: Math.max(0, line.quantity),
+        unitPrice: getPriceEntryAsOf(priceEntries, line.productCode, saleDraft.saleDate)?.amount ?? 0,
+      })));
+
+      function updateDraft(patch: Partial<SaleDraft>) {
+        setSaleDraft((current) => current ? { ...current, ...patch } : current);
+        setSaleFormError("");
+      }
+
+      function updateDraftLine(lineId: number, patch: Partial<SaleDraftLine>) {
+        setSaleDraft((current) => current ? {
+          ...current,
+          lineItems: current.lineItems.map((line) => line.id === lineId ? { ...line, ...patch } : line),
+        } : current);
+        setSaleFormError("");
+      }
+
+      function addDraftLine() {
+        const id = nextSaleLineId;
+        setNextSaleLineId((current) => current + 1);
+        setSaleDraft((current) => current ? {
+          ...current,
+          lineItems: [...current.lineItems, { id, productCode: "", quantity: 1 }],
+        } : current);
+        setSaleFormError("");
+      }
+
+      function removeDraftLine(lineId: number) {
+        setSaleDraft((current) => current ? {
+          ...current,
+          lineItems: current.lineItems.filter((line) => line.id !== lineId),
+        } : current);
+        setSaleFormError("");
+      }
+
+      return (
+        <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+          <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Transactions / sales</p>
+              <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">New sale</h1>
+              <p className="mt-1 text-[11px] text-slate-500">Add customer and transaction details, then build the sale with priced line items.</p>
+            </div>
+            <button type="button" onClick={() => { setSaleDraft(null); setSaleFormError(""); }} className="inline-flex h-9 items-center justify-center rounded-[9px] border border-slate-200 bg-white px-3 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50">
+              Back to sales
+            </button>
+          </section>
+
+          <form onSubmit={saveSale} className="space-y-5">
+            {saleFormError && <p role="alert" className="rounded-[10px] border border-rose-100 bg-rose-50 px-4 py-3 text-[10px] font-medium text-rose-700">{saleFormError}</p>}
+
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+              <div className="min-w-0 space-y-5">
+                <section aria-labelledby="sale-information-heading" className="rounded-[14px] border border-[#e7eaf0] bg-white p-5 shadow-[0_3px_12px_rgba(15,23,42,.025)] sm:p-6">
+                  <div className="mb-4">
+                    <h2 id="sale-information-heading" className="text-[12px] font-bold text-slate-900">Sale information</h2>
+                    <p className="mt-1 text-[9px] text-slate-400">Choose an active customer and the employee responsible for this sale.</p>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <label className="text-[10px] font-semibold text-slate-700">Customer <span className="text-rose-500">*</span>
+                      <select aria-label="Sale customer" value={saleDraft.customerCode} onChange={(event) => updateDraft({ customerCode: event.target.value })} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">
+                        <option value="">Select a customer</option>
+                        {activeCustomers.map((item) => <option key={item.code} value={item.code}>{item.code} · {item.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-[10px] font-semibold text-slate-700">Sales date <span className="text-rose-500">*</span>
+                      <input aria-label="Sales date" type="date" value={saleDraft.saleDate} onChange={(event) => updateDraft({ saleDate: event.target.value })} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                    </label>
+                    <label className="text-[10px] font-semibold text-slate-700">Sales employee
+                      <select aria-label="Sales employee" value={saleDraft.employeeName} onChange={(event) => updateDraft({ employeeName: event.target.value })} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">
+                        {employees.map((employee) => <option key={employee}>{employee}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  {customer && <p className="mt-3 text-[9px] text-slate-500">Selected: <span className="font-semibold text-slate-700">{customer.name}</span>{customer.terms ? ` · ${customer.terms} terms` : ""}</p>}
+                </section>
+
+                <section aria-labelledby="sale-lines-heading" className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+                  <header className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                    <div>
+                      <h2 id="sale-lines-heading" className="text-[12px] font-bold text-slate-900">Line items <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-500">{saleDraft.lineItems.length}</span></h2>
+                      <p className="mt-1 text-[9px] text-slate-400">Unit prices use the latest catalog price effective on the sales date.</p>
+                    </div>
+                    <button type="button" onClick={addDraftLine} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[8px] border border-blue-200 bg-blue-50 px-3 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-100">
+                      <span aria-hidden="true" className="text-sm leading-none">+</span>Add item
+                    </button>
+                  </header>
+
+                  {saleDraft.lineItems.length ? <>
+                    <div className="divide-y divide-slate-100 border-t border-slate-100 sm:hidden">
+                      {saleDraft.lineItems.map((line, index) => {
+                        const priceEntry = getPriceEntryAsOf(priceEntries, line.productCode, saleDraft.saleDate);
+                        const lineTotal = priceEntry ? calculateSaleTotal([{ quantity: line.quantity, unitPrice: priceEntry.amount }]) : 0;
+                        const product = activeProducts.find((item) => item.code === line.productCode);
+                        return <article key={`mobile-${line.id}`} className="space-y-3 p-4">
+                          <label className="block text-[9px] font-semibold text-slate-600">Product
+                            <select aria-label={`Product for line ${index + 1}`} value={line.productCode} onChange={(event) => updateDraftLine(line.id, { productCode: event.target.value })} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[10px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">
+                              <option value="">Select a product</option>
+                              {activeProducts.map((item) => {
+                                const effectivePrice = getPriceEntryAsOf(priceEntries, item.code, saleDraft.saleDate);
+                                return <option key={item.code} value={item.code} disabled={!effectivePrice}>{item.code} · {item.description} — {effectivePrice ? `${formatCurrency(effectivePrice.amount)} / ${item.unit}` : "No price on this date"}</option>;
+                              })}
+                            </select>
+                          </label>
+                          <div className="grid grid-cols-2 gap-3">
+                            <label className="text-[9px] font-semibold text-slate-600">Quantity
+                              <input aria-label={`Quantity for line ${index + 1}`} type="number" inputMode="numeric" step="any" value={line.quantity} onChange={(event) => updateDraftLine(line.id, { quantity: event.target.value === "" ? 0 : Number(event.target.value) })} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                            </label>
+                            <div><p className="text-[9px] font-semibold text-slate-600">Unit price</p><p className="mt-1.5 flex h-10 items-center text-[10px] font-medium text-slate-700">{priceEntry ? `${formatCurrency(priceEntry.amount)} / ${product?.unit}` : "—"}</p></div>
+                          </div>
+                          <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                            <span className="text-[9px] text-slate-500">Line total <strong className="ml-1 text-[11px] text-slate-900">{formatCurrency(lineTotal)}</strong></span>
+                            <button type="button" aria-label={`Remove line ${index + 1}`} onClick={() => removeDraftLine(line.id)} className="h-8 rounded-[8px] px-2 text-[9px] font-semibold text-rose-600 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">Remove</button>
+                          </div>
+                        </article>;
+                      })}
+                    </div>
+                    <div className="hidden overflow-x-auto sm:block">
+                    <table className="w-full min-w-[700px] text-left">
+                      <thead><tr className="h-10 bg-slate-50 text-[8px] font-bold uppercase tracking-[.1em] text-slate-400">
+                        <th className="px-5">Product</th><th className="w-[110px] px-3">Quantity</th><th className="w-[130px] px-3 text-right">Unit price</th><th className="w-[140px] px-3 text-right">Line total</th><th className="w-[60px] px-4"><span className="sr-only">Actions</span></th>
+                      </tr></thead>
+                      <tbody>
+                        {saleDraft.lineItems.map((line, index) => {
+                          const priceEntry = getPriceEntryAsOf(priceEntries, line.productCode, saleDraft.saleDate);
+                          const lineTotal = priceEntry ? calculateSaleTotal([{ quantity: line.quantity, unitPrice: priceEntry.amount }]) : 0;
+                          return <tr key={line.id} className="border-t border-slate-100 align-top">
+                            <td className="min-w-[280px] px-5 py-3">
+                              <label className="sr-only" htmlFor={`sale-product-${line.id}`}>Product for line {index + 1}</label>
+                              <select id={`sale-product-${line.id}`} aria-label={`Product for line ${index + 1}`} value={line.productCode} onChange={(event) => updateDraftLine(line.id, { productCode: event.target.value })} className="h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[10px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">
+                                <option value="">Select a product</option>
+                                {activeProducts.map((product) => {
+                                  const effectivePrice = getPriceEntryAsOf(priceEntries, product.code, saleDraft.saleDate);
+                                  return <option key={product.code} value={product.code} disabled={!effectivePrice}>{product.code} · {product.description} — {effectivePrice ? `${formatCurrency(effectivePrice.amount)} / ${product.unit}` : "No price on this date"}</option>;
+                                })}
+                              </select>
+                            </td>
+                            <td className="px-3 py-3">
+                              <label className="sr-only" htmlFor={`sale-quantity-${line.id}`}>Quantity for line {index + 1}</label>
+                              <input id={`sale-quantity-${line.id}`} aria-label={`Quantity for line ${index + 1}`} type="number" inputMode="numeric" step="any" value={line.quantity} onChange={(event) => updateDraftLine(line.id, { quantity: event.target.value === "" ? 0 : Number(event.target.value) })} className="h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                            </td>
+                            <td className="px-3 py-3 text-right text-[10px] font-medium text-slate-600">{priceEntry ? <>{formatCurrency(priceEntry.amount)}<span className="ml-1 text-[8px] text-slate-400">/{activeProducts.find((product) => product.code === line.productCode)?.unit}</span></> : <span className="text-slate-400">—</span>}</td>
+                            <td className="px-3 py-3 text-right text-[10px] font-bold text-slate-800">{formatCurrency(lineTotal)}</td>
+                            <td className="px-4 py-3 text-center"><button type="button" aria-label={`Remove line ${index + 1}`} onClick={() => removeDraftLine(line.id)} className="flex h-8 w-8 items-center justify-center rounded-[8px] text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">×</button></td>
+                          </tr>;
+                        })}
+                      </tbody>
+                    </table>
+                    </div>
+                  </> : <div className="px-5 py-10 text-center">
+                    <p className="text-[11px] font-semibold text-slate-700">No items added yet</p>
+                    <p className="mt-1 text-[9px] text-slate-400">Add a product to calculate the sale total.</p>
+                    <button type="button" onClick={addDraftLine} className="mt-3 h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first item</button>
+                  </div>}
+                  <footer className="flex flex-col gap-1 border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[8px] leading-4 text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                    <span>Products without an effective price for this date cannot be selected.</span>
+                    <span>Taxes and discounts are not included.</span>
+                  </footer>
+                </section>
+              </div>
+
+              <aside aria-label="Sale summary" className="h-fit rounded-[14px] border border-[#e7eaf0] bg-white p-5 shadow-[0_3px_12px_rgba(15,23,42,.025)] lg:sticky lg:top-5">
+                <div className="flex items-start justify-between">
+                  <div><h2 className="text-[12px] font-bold text-slate-900">Sale summary</h2><p className="mt-1 text-[9px] text-slate-400">Review before saving.</p></div>
+                  <span className="rounded-full bg-blue-50 px-2 py-1 text-[8px] font-bold uppercase tracking-wide text-blue-700">Draft</span>
+                </div>
+                <dl className="mt-5 space-y-3 text-[9px]">
+                  <div className="flex justify-between gap-3"><dt className="text-slate-500">Customer</dt><dd className="max-w-[170px] truncate text-right font-semibold text-slate-700">{customer?.name ?? "Not selected"}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-slate-500">Sales date</dt><dd className="font-semibold text-slate-700">{saleDraft.saleDate ? formatDate(saleDraft.saleDate) : "Not selected"}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-slate-500">Line items</dt><dd className="font-semibold text-slate-700">{saleDraft.lineItems.length}</dd></div>
+                </dl>
+                <div className="mt-5 border-t border-slate-100 pt-4">
+                  <div className="flex justify-between text-[10px] text-slate-500"><span>Subtotal</span><span>{formatCurrency(draftTotal)}</span></div>
+                  <div className="mt-3 flex items-end justify-between gap-3"><span className="text-[10px] font-bold text-slate-800">Total</span><span className="text-[21px] font-bold tracking-tight text-slate-900">{formatCurrency(draftTotal)}</span></div>
+                  <p className="mt-2 text-[8px] leading-4 text-slate-400">Amounts are preview estimates based on catalog prices effective on the sales date.</p>
+                </div>
+                <div className="mt-5 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => { setSaleDraft(null); setSaleFormError(""); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button>
+                  <button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white shadow-[0_5px_12px_rgba(37,99,235,.15)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">Save sale</button>
+                </div>
+              </aside>
+            </div>
+          </form>
+        </div>
+      );
+    }
+
+    return (
+      <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Transactions / sales</p>
+            <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Sales</h1>
+            <p className="mt-1 text-[11px] text-slate-500">Review transactions and create sales with itemized product lines.</p>
+          </div>
+          {role !== "User" && <button type="button" onClick={startSaleDraft} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
+            <span aria-hidden="true" className="text-base leading-none">+</span>New sale
+          </button>}
+        </section>
+
+        {saleNotice && <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-[10px] border border-emerald-100 bg-emerald-50 px-4 py-3 text-[10px] text-emerald-800">
+          <span>{saleNotice}</span>
+          <button type="button" aria-label="Dismiss sale update" onClick={() => setSaleNotice("")} className="flex h-7 w-7 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100">×</button>
+        </div>}
+
+        <section aria-label="Sales summary" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {[
+            { label: "Transactions", value: sales.length, helper: "Sales recorded in this preview", icon: "cart" },
+            { label: "Sales value", value: formatCurrency(salesValue), helper: "Combined transaction total", icon: "chart" },
+            { label: "Average sale", value: formatCurrency(averageSale), helper: "Average value per transaction", icon: "box" },
+          ].map((stat) => <article key={stat.label} className="rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+            <div className="flex items-center justify-between"><span className="text-[9px] font-semibold text-slate-500">{stat.label}</span><span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-slate-50 text-slate-500"><Icon name={stat.icon} size={15}/></span></div>
+            <div className="mt-2 text-[20px] font-bold tracking-tight text-slate-900">{stat.value}</div><p className="mt-0.5 text-[8px] text-slate-400">{stat.helper}</p>
+          </article>)}
+        </section>
+
+        <section className="overflow-hidden rounded-[14px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+          <header className="border-b border-slate-100 px-5 py-4 sm:px-6">
+            <h2 className="text-[12px] font-bold text-slate-900">Sales transactions</h2>
+            <p className="mt-1 text-[9px] text-slate-400">New sales and line items are saved to this page preview only.</p>
+          </header>
+          {sales.length ? <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left">
+              <thead><tr className="h-10 bg-slate-50 text-[8px] font-bold uppercase tracking-[.1em] text-slate-400">
+                <th className="px-5">Transaction</th><th className="px-3">Customer</th><th className="px-3">Sales date</th><th className="px-3">Employee</th><th className="px-3 text-center">Line items</th><th className="px-5 text-right">Total (USD)</th>
+              </tr></thead>
+              <tbody>
+                {sales.map((sale) => <tr key={sale.code} className="h-[58px] border-t border-slate-100 text-[10px] transition hover:bg-slate-50/70">
+                  <td className="px-5 font-bold text-slate-700">{sale.code}</td>
+                  <td className="px-3 font-semibold text-slate-700">{sale.customerName}</td>
+                  <td className="px-3 text-slate-500">{formatDate(sale.saleDate)}</td>
+                  <td className="px-3 text-slate-500">{sale.employeeName}</td>
+                  <td className="px-3 text-center text-slate-500">{sale.lineItems.length || "—"}</td>
+                  <td className="px-5 text-right font-bold text-slate-800">{formatCurrency(sale.total)}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div> : <div className="px-5 py-12 text-center">
+            <p className="text-[11px] font-semibold text-slate-700">No sales recorded</p>
+            <p className="mt-1 text-[9px] text-slate-400">Create a sale to see its transaction summary here.</p>
+            {role !== "User" && <button type="button" onClick={startSaleDraft} className="mt-3 h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Create first sale</button>}
+          </div>}
+          <footer className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[8px] leading-4 text-slate-500 sm:px-6">Preview only. Transaction data resets when the page is refreshed.</footer>
+        </section>
+      </div>
+    );
+  }
+
   function renderSimpleModule() {
     if (activeModule === "Human Resources") {
       return <HROrganizationScreens
@@ -808,14 +1190,12 @@ export default function Home() {
         canViewJobHistory={role !== "User" || (userPermissions["alex@hope.local"] ?? []).includes("View Job History")}
       />;
     }
-
-    const content: Record<Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources">, { title: string; columns: string[]; rows: string[][] }> = {
-      "Sales": { title: "Sales Management", columns: ["Transaction","Customer","Sales Date","Employee","Total","Actions"], rows: [["T-001","Acme Corporation","2026-10-01","Juan Reyes","$234.50","Details  Edit"],["T-002","Globex Industries","2026-10-02","Maria Santos","$510.00","Details  Edit"],["T-003","Soylent LLC","2026-10-03","Juan Reyes","$140.00","Details  Edit"]] },
+    const content: Record<Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources" | "Sales">, { title: string; columns: string[]; rows: string[][] }> = {
       "Reports": { title: "Reports", columns: ["Report","Description","Action"], rows: [["Top Customers","Who buys the most?","Print  Save PDF"],["Product Master List","Products and current prices","Print  Save PDF"],["Top Products","Top products by sales amount","Print  Save PDF"],["Active Employees","Employees currently working","Print  Save PDF"]] },
       "User Management": { title: "User Management", columns: ["Name","Email","Role","Status","Actions"], rows: [["Alex Rivera","alex@hope.local","User","Active","Block  Rights  Edit"],["Lisa Park","lisa@hope.local","Admin","Active","—"],["Juan Reyes","juan@hope.local","User","Blocked","Unblock  Rights  Edit"]] },
       "System Settings": { title: "System Settings", columns: ["Setting","Value","Action"], rows: [["Organization","Hope, Inc.","Edit"],["Currency","USD","Edit"],["Audit Logging","Enabled","Edit"]] },
     };
-    const page = content[activeModule as Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources">];
+    const page = content[activeModule as Exclude<ModuleName, "Dashboard" | "Customers" | "Products" | "Human Resources" | "Sales">];
 
     if (activeModule === "User Management") {
       const selectedUser = managedUsers.find((user) => user.email === rightsModal);
@@ -987,11 +1367,11 @@ export default function Home() {
               </button>
               <div id="notifications-panel" role="status" aria-live="polite" hidden={!notificationsOpen} className="absolute right-0 top-full z-20 mt-2 w-72 rounded-[12px] border border-slate-200 bg-white p-4 shadow-xl"><p className="text-[12px] font-bold text-slate-800">Notifications</p><p className="mt-2 text-[11px] font-semibold text-slate-700">You&apos;re all caught up</p><p className="mt-1 text-[10px] leading-4 text-slate-500">There are no new notifications in this preview.</p></div>
             </div>
-            <select aria-label="Preview role" value={role} onChange={(event) => { setRole(event.target.value as Role); if (event.target.value === "User" && activeModule === "System Settings") setActiveModule("Dashboard"); }} className="hidden h-9 rounded-[9px] border border-[#e8eaf0] bg-white px-2.5 text-[11px] font-semibold text-slate-600 outline-none sm:block"><option>Superadmin</option><option>Admin</option><option>User</option></select>
+            <select aria-label="Preview role" value={role} onChange={(event) => { const nextRole = event.target.value as Role; setRole(nextRole); if (nextRole === "User") { setSaleDraft(null); setSaleFormError(""); if (activeModule === "System Settings") setActiveModule("Dashboard"); } }} className="hidden h-9 rounded-[9px] border border-[#e8eaf0] bg-white px-2.5 text-[11px] font-semibold text-slate-600 outline-none sm:block"><option>Superadmin</option><option>Admin</option><option>User</option></select>
             <button type="button" title="Sign out" aria-label="Sign out" onClick={() => { localStorage.removeItem("hope_session"); router.push("/login"); }} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#dbeafe] text-[11px] font-bold text-[#1d4ed8] ring-4 ring-[#f6f8fb]">AR</button>
           </div>
         </header>
-        {activeModule === "Dashboard" ? renderDashboard() : activeModule === "Customers" ? renderCustomers() : activeModule === "Products" ? renderProducts() : renderSimpleModule()}
+        {activeModule === "Dashboard" ? renderDashboard() : activeModule === "Customers" ? renderCustomers() : activeModule === "Products" ? renderProducts() : activeModule === "Sales" ? renderSales() : renderSimpleModule()}
       </section>
     </main>
   );
