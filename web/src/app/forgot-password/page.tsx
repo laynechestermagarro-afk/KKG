@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 export default function ForgotPasswordPage() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [request, setRequest] = useState<{ email: string; demo: boolean } | null>(null);
+  const [request, setRequest] = useState<{ email: string } | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -17,19 +17,21 @@ export default function ForgotPasswordPage() {
     const email = String(new FormData(event.currentTarget).get("email"));
     const configured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 
-    if (configured) {
-      const supabase = createClient();
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/set-password`,
-      });
-      if (resetError) {
-        setError(resetError.message);
-        setIsSubmitting(false);
-        return;
-      }
+    if (!configured) {
+      setError("Password recovery is unavailable until Supabase is configured.");
+      setIsSubmitting(false);
+      return;
     }
-
-    setRequest({ email, demo: !configured });
+    const supabase = createClient();
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/set-password`,
+    });
+    if (resetError) {
+      setError(resetError.message);
+      setIsSubmitting(false);
+      return;
+    }
+    setRequest({ email });
     setIsSubmitting(false);
   }
 
@@ -42,9 +44,9 @@ export default function ForgotPasswordPage() {
     >
       {request ? (
         <div role="status" aria-live="polite">
-          <div className={`flex items-start gap-3 rounded-[12px] border p-4 ${request.demo ? "border-amber-100 bg-amber-50" : "border-emerald-100 bg-emerald-50"}`}>
-            <span aria-hidden="true" className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${request.demo ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>{request.demo ? "i" : "✓"}</span>
-            <div><p className={`text-[11px] font-bold ${request.demo ? "text-amber-900" : "text-emerald-900"}`}>{request.demo ? "Recovery email isn't enabled in this preview" : "If an active account matches, instructions are on the way."}</p><p className={`mt-1 text-[10px] leading-5 ${request.demo ? "text-amber-800/80" : "text-emerald-800/80"}`}>{request.demo ? "Connect Supabase to enable password recovery emails." : <>Check <strong>{request.email}</strong> for a secure link. It may take a few minutes to arrive.</>}</p></div>
+          <div className="flex items-start gap-3 rounded-[12px] border border-emerald-100 bg-emerald-50 p-4">
+            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-800">✓</span>
+            <div><p className="text-[11px] font-bold text-emerald-900">If an active account matches, instructions are on the way.</p><p className="mt-1 text-[10px] leading-5 text-emerald-800/80">Check <strong>{request.email}</strong> for a secure link. It may take a few minutes to arrive.</p></div>
           </div>
           <button type="button" onClick={() => setRequest(null)} className="mt-4 h-11 w-full rounded-[10px] border border-slate-200 text-[10px] font-bold text-slate-700 transition hover:bg-slate-50">Try another email</button>
         </div>

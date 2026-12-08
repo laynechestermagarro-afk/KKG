@@ -1,13 +1,12 @@
 #!/usr/bin/env sh
 set -eu
 
-if [ -z "${SUPABASE_DB_URL:-}" ]; then
-  echo "SUPABASE_DB_URL is required."
-  echo "Example: SUPABASE_DB_URL='postgresql://postgres:[PASSWORD]@db.[PROJECT].supabase.co:5432/postgres'"
-  exit 1
-fi
+repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$repo_root"
 
-for migration in supabase/migrations/*.sql; do
-  echo "Applying $migration"
-  psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$migration"
-done
+if [ "${1:-}" = "--apply" ]; then
+  shift
+  npx supabase db push "$@"
+else
+  npx supabase db push --dry-run "$@"
+fi

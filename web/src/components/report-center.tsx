@@ -34,7 +34,17 @@ const sampleAuditRows = [
 
 const inputClass = "h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-700 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70";
 
-export function ReportCenter({ role }: { role: Role }) {
+const reportRightByKey: Record<ReportKey, string> = {
+  "top-customers": "view_top_customers",
+  "product-master": "view_product_master_list",
+  "top-products": "view_top_products",
+  "active-employees": "view_active_employees",
+  "all-employees": "view_all_employees",
+  "job-history": "view_employee_job_history",
+  "top-sales": "view_top_sales",
+};
+
+export function ReportCenter({ role, grantedRights = [] }: { role: Role; grantedRights?: string[] }) {
   const [view, setView] = useState<"reports" | "audit">("reports");
   const [selectedKey, setSelectedKey] = useState<ReportKey>("top-customers");
   const [fromDate, setFromDate] = useState("2026-10-01");
@@ -51,7 +61,9 @@ export function ReportCenter({ role }: { role: Role }) {
   const [expandedAudit, setExpandedAudit] = useState<string | null>(null);
 
   const selectedReport = reports.find((report) => report.key === selectedKey) ?? reports[0];
-  const grantedReports = role === "User" ? ["Top Customers", "Product Master List"] : reports.map((report) => report.name);
+  const grantedReports = role === "User"
+    ? reports.filter((report) => grantedRights.includes(reportRightByKey[report.key])).map((report) => report.name)
+    : reports.map((report) => report.name);
   const canOpenReport = grantedReports.includes(selectedReport.name);
   const invalidTopFilters = selectedReport.filters === "top" && (!fromDate || !toDate || fromDate > toDate || !Number.isInteger(Number(topN)) || Number(topN) < 1 || Number(topN) > 100);
   const invalidAuditRange = Boolean(auditFrom && auditTo && auditFrom > auditTo);
