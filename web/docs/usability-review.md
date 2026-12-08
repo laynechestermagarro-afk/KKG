@@ -22,6 +22,27 @@ Reviewed sign-in, registration, password recovery, dashboard, User Management, a
 - The notification control opens and closes its empty state.
 - User status filters and Rights editor Save/Cancel behavior remain covered by the existing UI handoff checks.
 
+## Sprint 2 review
+
+### Review scope
+
+Reviewed the customer directory and profile, product catalog, and price-history dialog at desktop and narrow phone widths. Exercised search with no matches, creating records, the User role preview, and the effective-date pricing display.
+
+### Fixes applied
+
+| Priority | Finding | Resolution |
+| --- | --- | --- |
+| High | Creating a customer or product while a search/filter was active could save successfully but leave the new record hidden. | After creating a record, the directory now clears the search and returns to Active so the new item is immediately visible. Editing preserves the user's current view. |
+| Medium | User preview showed an Add price control that appeared actionable but was disabled. | The price-management action is now omitted for User preview, consistent with the other read-only controls. |
+| Medium | Current-price calculation compared effective dates with the UTC date, which can disagree with the user's local calendar date around midnight. | Current-price and scheduled-price checks now use the local calendar date. |
+
+### Verified behavior
+
+- At 375px, the page has no horizontal overflow; the price timeline remains horizontally scrollable within its table container.
+- Reproduced the filtered-create issue before the fix and verified new-record flows now reset the view to Active after saving.
+- Verified User preview can inspect the price timeline without seeing a price-management action.
+- Customer and product confirmation, validation, and empty-state behavior remain documented in their screen handoff.
+
 ## Remaining prioritized fix list
 
 1. **High — connect real account lifecycle.** Persist registration, approval, blocked status, and permissions through trusted server operations and Supabase RLS. The current user list and rights editor still use demo fixtures and page state.
@@ -29,5 +50,6 @@ Reviewed sign-in, registration, password recovery, dashboard, User Management, a
 3. **Medium — complete placeholder module actions.** Several generic module “Add” controls are visual placeholders and do not open a create flow. Hide or disable them until each flow is implemented.
 4. **Medium — connect notifications.** The current panel is an explicit preview empty state; unread counts and real notification items are not implemented.
 5. **Medium — harden async failure feedback.** Verify that dropped network requests in each auth flow restore the submit control and show a recoverable, user-facing error.
+6. **Medium — improve small-screen text legibility.** Several customer, product, and price-history helper labels and action captions use 8–10px text; review them against a 12px minimum for secondary text without sacrificing the table's responsive overflow behavior.
 
 Production integration requirements are detailed in [ui-handoff.md](./ui-handoff.md), and Sprint 1 behavior is tracked in [sprint1-test-plan.md](./sprint1-test-plan.md).
