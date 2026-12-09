@@ -229,6 +229,19 @@ before it drops objects. `scripts/test-backup-restore.sh` exercises the backup
 and non-destructive restore command flow with mocked client tools; it does not
 replace a restore rehearsal against a separate test database.
 
+For a Windows PowerShell backup of the `public` schema, set the Supabase session
+pooler connection string for the current terminal and use:
+
+```powershell
+$env:SUPABASE_DB_URL = '<session pooler connection string>'
+.\scripts\supabase-backup.ps1 -Action Backup
+.\scripts\supabase-backup.ps1 -Action Restore -BackupDir backups\<date-time>
+```
+
+Restore only into an empty project. The restore is transaction-scoped and refuses
+to run if the target already contains KKG tables. Supabase Auth users, Storage
+files, and project settings are not included.
+
 ## Customer and product data
 
 Customers, products, and prices are soft-deleted: set `is_deleted = true`
