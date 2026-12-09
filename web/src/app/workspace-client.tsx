@@ -94,6 +94,18 @@ type SaleDraftLine = {
 };
 
 type ApiCustomer = { cust_no: string; cust_name: string; address: string; pay_terms: string; is_deleted: boolean; stamp: string | null };
+type ApiCustomerBalance = {
+  cust_no: string;
+  cust_name: string;
+  pay_terms: string;
+  sales_count: number;
+  open_sales_count: number;
+  total_sales: number;
+  total_paid: number;
+  outstanding_balance: number;
+  overdue_balance: number;
+  status: "Settled" | "Open" | "Overdue";
+};
 type ApiProduct = { prod_code: string; description: string; unit: string; is_deleted: boolean; stamp: string | null };
 type ApiPrice = { prod_code: string; eff_date: string; unit_price: number | string; is_deleted?: boolean };
 
@@ -201,6 +213,7 @@ export default function WorkspaceClient({
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
   const [hrTab, setHrTab] = useState<"Employees" | "Jobs" | "Departments">("Departments");
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customerBalances, setCustomerBalances] = useState<ApiCustomerBalance[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [priceEntries, setPriceEntries] = useState<PriceEntry[]>([]);
   const [sales, setSales] = useState<SaleRecord[]>([]);
@@ -224,6 +237,24 @@ export default function WorkspaceClient({
 
   const visibleItems = navItems.filter((item) => allowedModules.includes(item.label));
   const canRight = useCallback((code: string) => role !== "User" || grantedRights.includes(code), [grantedRights, role]);
+
+  const loadCustomerBalances = useCallback(async () => {
+    if (!allowedModules.includes("Customers") && !allowedModules.includes("Payments") && !allowedModules.includes("Sales")) return;
+    try {
+      const response = await fetch("/api/customers/balances", { cache: "no-store" });
+      if (!response.ok) return;
+      const body = await response.json();
+      setCustomerBalances((body.customers ?? []) as ApiCustomerBalance[]);
+    } catch {
+      // Balance cards gracefully fall back to in-memory sales totals when offline.
+    }
+  }, [allowedModules]);
+
+  useEffect(() => {
+    if (activeModule === "Customers" || activeModule === "Payments") {
+      void Promise.resolve().then(loadCustomerBalances);
+    }
+  }, [activeModule, loadCustomerBalances]);
 
   const loadSales = useCallback(async () => {
     if (!allowedModules.includes("Sales") && !allowedModules.includes("Payments")) return;
@@ -394,6 +425,7 @@ export default function WorkspaceClient({
     const {payment} = await response.json();
     const record: PaymentRecord = { code:payment.payment_no,saleCode:sale.code,customerCode:sale.customerCode,customerName:sale.customerName,paymentDate:paymentDraft.paymentDate,method:paymentDraft.method,reference:paymentDraft.reference.trim(),amount:roundedAmount };
     await loadSales();
+    await loadCustomerBalances();
     setPaymentDraft(null);
     setPaymentFormError("");
     setPaymentTab("Payments");
@@ -857,6 +889,36 @@ export default function WorkspaceClient({
                 <h3 className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Business address</h3>
                 <p className="mt-2 text-[12px] leading-5 text-slate-700">{customerDetails.address || "No address on file."}</p>
               </section>
+              {(() => {
+                const accountBalance = customerBalances.find((item) => item.cust_no === customerDetails.code);
+                const formatMoney = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+                return (
+                  <section aria-label="Customer balance summary" className="rounded-[10px] border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Financial balance</h3>
+                      {accountBalance && (
+                        <span className={`inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold ${accountBalance.status === "Overdue" ? "bg-rose-50 text-rose-700" : accountBalance.status === "Open" ? "bg-blue-50 text-blue-700" : "bg-emerald-50 text-emerald-700"}`}>
+                          {accountBalance.status}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      <div className="rounded-[8px] bg-slate-50 px-3 py-2">
+                        <span className="block text-[8px] font-semibold uppercase text-slate-400">Total sales</span>
+                        <span className="mt-0.5 block text-[12px] font-bold text-slate-800">{formatMoney(accountBalance?.total_sales ?? 0)}</span>
+                      </div>
+                      <div className="rounded-[8px] bg-slate-50 px-3 py-2">
+                        <span className="block text-[8px] font-semibold uppercase text-slate-400">Total paid</span>
+                        <span className="mt-0.5 block text-[12px] font-bold text-emerald-700">{formatMoney(accountBalance?.total_paid ?? 0)}</span>
+                      </div>
+                      <div className="rounded-[8px] bg-slate-50 px-3 py-2">
+                        <span className="block text-[8px] font-semibold uppercase text-slate-400">Outstanding</span>
+                        <span className="mt-0.5 block text-[12px] font-bold text-slate-900">{formatMoney(accountBalance?.outstanding_balance ?? 0)}</span>
+                      </div>
+                    </div>
+                  </section>
+                );
+              })()}
               <section className="rounded-[10px] border border-slate-200 p-4">
                 <h3 className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Record activity</h3>
                 <p className="mt-2 text-[11px] leading-5 text-slate-600">{customerDetails.stamp}</p>
@@ -1350,11 +1412,38 @@ export default function WorkspaceClient({
       };
     });
     const openBalanceRows = balanceRows.filter((row) => row.balance > 0);
-    const customerBalanceRows = [...balanceRows.reduce((map, row) => {
-      const current = map.get(row.sale.customerCode) ?? { code: row.sale.customerCode, name: row.sale.customerName, sales: 0, total: 0, paid: 0, balance: 0 };
-      current.sales += 1; current.total += row.sale.total; current.paid += row.paid; current.balance += row.balance; map.set(row.sale.customerCode, current); return map;
-    }, new Map<string, {code:string;name:string;sales:number;total:number;paid:number;balance:number}>()).values()]
-      .filter(row => `${row.code} ${row.name}`.toLowerCase().includes(paymentQuery.trim().toLowerCase()));
+    const customerBalanceRows = (customerBalances.length > 0
+      ? customerBalances.map((row) => ({
+          code: row.cust_no,
+          name: row.cust_name,
+          terms: row.pay_terms,
+          sales: row.sales_count,
+          total: row.total_sales,
+          paid: row.total_paid,
+          balance: row.outstanding_balance,
+          status: row.status,
+        }))
+      : [...balanceRows.reduce((map, row) => {
+          const current = map.get(row.sale.customerCode) ?? {
+            code: row.sale.customerCode,
+            name: row.sale.customerName,
+            terms: row.terms,
+            sales: 0,
+            total: 0,
+            paid: 0,
+            balance: 0,
+            status: "Settled" as "Settled" | "Open" | "Overdue",
+          };
+          current.sales += 1;
+          current.total += row.sale.total;
+          current.paid += row.paid;
+          current.balance += row.balance;
+          if (row.status === "Overdue") current.status = "Overdue";
+          else if (current.balance > 0 && current.status !== "Overdue") current.status = "Open";
+          map.set(row.sale.customerCode, current);
+          return map;
+        }, new Map<string, { code: string; name: string; terms: string; sales: number; total: number; paid: number; balance: number; status: "Settled" | "Open" | "Overdue" }>()).values()]
+    ).filter((row) => `${row.code} ${row.name} ${row.terms}`.toLowerCase().includes(paymentQuery.trim().toLowerCase()));
     const totalCollected = payments.reduce((total, payment) => total + payment.amount, 0);
     const totalOutstanding = openBalanceRows.reduce((total, row) => total + row.balance, 0);
     const overdueBalance = openBalanceRows
@@ -1566,8 +1655,8 @@ export default function WorkspaceClient({
               </div>}
             </section>
             <section aria-label="Customer balances" className="overflow-hidden rounded-[12px] border border-[#e7eaf0]">
-              <header className="border-b border-slate-100 px-4 py-4"><h2 className="text-[12px] font-bold text-slate-900">Customer balances</h2><p className="mt-1 text-[9px] text-slate-400">Totals across all active transactions for each customer.</p></header>
-              {customerBalanceRows.length?<div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left"><thead><tr className="h-10 bg-slate-50 text-[8px] font-bold uppercase tracking-[.1em] text-slate-400"><th className="px-4">Customer</th><th className="px-3 text-center">Sales</th><th className="px-3 text-right">Sales total</th><th className="px-3 text-right">Paid</th><th className="px-4 text-right">Balance due</th></tr></thead><tbody>{customerBalanceRows.map(row=><tr key={row.code} className="h-12 border-t border-slate-100 text-[10px]"><td className="px-4 font-semibold">{row.name}</td><td className="px-3 text-center">{row.sales}</td><td className="px-3 text-right">{formatCurrency(row.total)}</td><td className="px-3 text-right">{formatCurrency(row.paid)}</td><td className="px-4 text-right font-bold">{formatCurrency(row.balance)}</td></tr>)}</tbody></table></div>:<p className="p-6 text-center text-xs text-slate-500">No customer balance records.</p>}
+              <header className="border-b border-slate-100 px-4 py-4"><h2 className="text-[12px] font-bold text-slate-900">Customer balances</h2><p className="mt-1 text-[9px] text-slate-400">Aggregated sales totals, payments received, and outstanding balances per customer.</p></header>
+              {customerBalanceRows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left"><thead><tr className="h-10 bg-slate-50 text-[8px] font-bold uppercase tracking-[.1em] text-slate-400"><th className="px-4">Customer</th><th className="px-3">Terms</th><th className="px-3 text-center">Sales</th><th className="px-3 text-right">Sales total</th><th className="px-3 text-right">Paid</th><th className="px-3 text-right">Balance due</th><th className="px-4">Status</th></tr></thead><tbody>{customerBalanceRows.map((row) => <tr key={row.code} className="h-14 border-t border-slate-100 text-[10px] hover:bg-slate-50/70"><td className="px-4"><span className="block font-semibold text-slate-800">{row.name}</span><span className="mt-0.5 block text-[8px] text-slate-400">{row.code}</span></td><td className="px-3 text-slate-500">{row.terms}</td><td className="px-3 text-center text-slate-600">{row.sales}</td><td className="px-3 text-right text-slate-700">{formatCurrency(row.total)}</td><td className="px-3 text-right text-emerald-700">{formatCurrency(row.paid)}</td><td className="px-3 text-right font-bold text-slate-900">{formatCurrency(row.balance)}</td><td className="px-4"><span className={`inline-flex rounded-full px-2 py-1 text-[8px] font-bold ${row.status === "Overdue" ? "bg-rose-50 text-rose-700" : row.status === "Open" ? "bg-blue-50 text-blue-700" : "bg-emerald-50 text-emerald-700"}`}>{row.status}</span></td></tr>)}</tbody></table></div> : <p className="p-6 text-center text-xs text-slate-500">No customer balance records.</p>}
             </section>
           </section>}
           <footer className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[8px] leading-4 text-slate-500 sm:px-6">Payment entries and balances are stored in the database. Recording a payment updates the sale&apos;s remaining balance immediately.</footer>
