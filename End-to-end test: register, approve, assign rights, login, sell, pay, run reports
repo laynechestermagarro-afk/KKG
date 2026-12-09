@@ -1,0 +1,30 @@
+# S4-TST-04: End-to-end test: register, approve, assign rights, login, sell, pay, run reports
+
+**Sprint:** 4 | **Due:** sprint day 8 | **Role:** Tester | **Tester:** _(your name)_ | **Build/commit tested:** _(fill in)_ | **Date run:** _(fill in)_
+
+One continuous scenario using fresh accounts and data.
+
+## Scenario steps
+| Step | Actor | Action | Expected | Result | Notes |
+|---|---|---|---|---|---|
+| 1 | New user | Register a new account | Account pending | | |
+| 2 | Pending user | Try to log in | Refused | | |
+| 3 | Superadmin | Approve the user | Status approved | | |
+| 4 | Superadmin | Open Rights dialog; grant Customer View/Add, Product View, Sales (all), Reports (Top Sales) | Rights saved; audit_log entry | | |
+| 5 | New user | Use set-password link; log in | Main page with only granted modules | | |
+| 6 | New user | Add a customer | Saved | | |
+| 7 | Admin | Ensure product with a price exists | Product and price visible | | |
+| 8 | New user | New Sale for that customer; add 2 line items | Prices auto-filled; total correct | | |
+| 9 | New user | Record a partial payment | Balance correct | | |
+| 10 | New user | Record the final payment | Balance 0 | | |
+| 11 | New user | Open Top Sales report for today | Sale appears with correct amount | | |
+| 12 | New user | Try a report without the right | Refused | | |
+| 13 | New user | Print / Save as PDF the Top Sales report | PDF correct | | |
+| 14 | Superadmin | Remove Sales right; user retries | Refused without re-login | | |
+| 15 | Superadmin | Open audit log viewer | All steps above recorded with the right users | | |
+| 16 | Admin | Block the new user | User cannot log in | | |
+| 17 | New user | Logout | Session ended | | |
+
+## Outcome
+- Steps passed: __ / 17
+- Blocking bugs: _(IDs)_
