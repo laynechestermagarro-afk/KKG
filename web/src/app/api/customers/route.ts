@@ -8,7 +8,7 @@ const stamp = (verb: string, name: string) => `${verb} ${name} ${new Date().toIS
 
 export async function GET(request: Request) {
   const auth = await requireAppUser();
-  if ("response" in auth) return auth.response;
+  if ("response" in auth && auth.response) return auth.response;
   const hasCustomerRights = await hasAnyRight(auth, CUSTOMER_RIGHTS);
   const hasSalesRights = await hasAnyRight(auth, SALES_READ_RIGHTS);
   if (!hasCustomerRights && !hasSalesRights) return NextResponse.json({ error: "You do not have customer access." }, { status: 403 });
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const auth = await requireAppUser();
-  if ("response" in auth) return auth.response;
+  if ("response" in auth && auth.response) return auth.response;
   if (!await hasAnyRight(auth, ["add_customer"])) return NextResponse.json({ error: "You do not have permission to add customers." }, { status: 403 });
   const body = await request.json().catch(() => null);
   const payload = body && typeof body === "object" ? body : {};
