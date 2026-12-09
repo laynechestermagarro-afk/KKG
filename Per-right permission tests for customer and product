@@ -1,0 +1,41 @@
+# S2-TST-04: Per-right permission tests for customer and product
+
+**Sprint:** 2 | **Due:** sprint day 8 | **Role:** Tester | **Tester:** _(your name)_ | **Build/commit tested:** _(fill in)_ | **Date run:** _(fill in)_
+
+Add / Edit / Delete and price rights, tested at menu, button and server level.
+
+## Test setup
+- Test accounts: Superadmin, Admin, User (approved), User (pending), User (blocked). Create with the registered/approved accounts, not seed passwords.
+- Run each case on the team test database after the latest migration run.
+- Record Pass/Fail and put bug IDs in Notes.
+
+## Method
+Use a User account and toggle one right at a time in the Rights dialog. For each: check menu/tile, button, and a direct URL/API call.
+
+| Module | Right | Granted? | Menu | Button | Server (direct call) | Result | Bug ID |
+|---|---|---|---|---|---|---|---|
+| Customer | View | No | | | | | |
+| Customer | View | Yes | | | | | |
+| Customer | Add | No | | | | | |
+| Customer | Add | Yes | | | | | |
+| Customer | Edit | No | | | | | |
+| Customer | Edit | Yes | | | | | |
+| Customer | Delete | No | | | | | |
+| Customer | Delete | Yes | | | | | |
+| Product | View | No / Yes | | | | | |
+| Product | Add | No / Yes | | | | | |
+| Product | Edit | No / Yes | | | | | |
+| Product | Delete | No / Yes | | | | | |
+| Product | Add Price | No / Yes | | | | | |
+| Product | Edit Price | No / Yes | | | | | |
+| Product | Delete Price | No / Yes | | | | | |
+
+> Use the exact right names from the rights catalogue; rename rows if they differ.
+
+## Extra cases
+| TC ID | Scenario | Steps | Expected result | Result (Pass/Fail) | Notes |
+|---|---|---|---|---|---|
+| TC-S2-04-01 | Rights mix | Grant Add only, no View | Behaviour matches the spec (record whether Add works without View) | | |
+| TC-S2-04-02 | Right change takes effect | Remove Edit while user is logged in; user tries to save an edit | Refused without re-login | | |
+| TC-S2-04-03 | Admin vs User | Repeat the matrix for Admin | Same result by right, not by role name | | |
+| TC-S2-04-04 | Superadmin | Run each action as Superadmin | All allowed | | |
