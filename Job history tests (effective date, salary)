@@ -1,0 +1,25 @@
+# S3-TST-03: Job history tests (effective date, salary)
+
+**Sprint:** 3 | **Due:** sprint day 7 | **Role:** Tester | **Tester:** _(your name)_ | **Build/commit tested:** _(fill in)_ | **Date run:** _(fill in)_
+
+Promotion/transfer records with effective date and salary; timeline on the profile.
+
+## Test setup
+- Test accounts: Superadmin, Admin, User (approved), User (pending), User (blocked). Create with the registered/approved accounts, not seed passwords.
+- Run each case on the team test database after the latest migration run.
+- Record Pass/Fail and put bug IDs in Notes.
+
+| TC ID | Scenario | Steps | Expected result | Result (Pass/Fail) | Notes |
+|---|---|---|---|---|---|
+| TC-S3-03-01 | Add job history | Add a promotion with job, department, salary, effective date | Saved; shown on timeline | | |
+| TC-S3-03-02 | Duplicate effective date | Add a second record with the same date for the same employee | Rejected (S3-DBA-02) | | |
+| TC-S3-03-03 | Effective date before hire date | Enter earlier date | Rejected or warned per spec | | |
+| TC-S3-03-04 | Salary validation | Enter negative, zero, text, too many decimals | Validation error | | |
+| TC-S3-03-05 | Edit job history | Change salary and date | Saved; timeline re-sorted | | |
+| TC-S3-03-06 | Delete job history | Delete a record; confirm | Removed; current job updates to previous record | | |
+| TC-S3-03-07 | Current job and department | Employee has past and future-dated records | Current = latest record effective on or before today | | |
+| TC-S3-03-08 | Future-dated record | Add record effective next month | Shown as upcoming, not as current | | |
+| TC-S3-03-09 | Timeline order | Add records out of order | Timeline shows chronological order | | |
+| TC-S3-03-10 | Transfer between departments | Add a transfer | Department updated in current view | | |
+| TC-S3-03-11 | Rights | Add/Edit/Delete Job History rights toggled one by one | UI and server follow each right | | |
+| TC-S3-03-12 | Audit | Check audit_log after add/edit/delete | Entries exist with user | | |
