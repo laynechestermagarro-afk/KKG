@@ -94,6 +94,6 @@ export async function POST(request: Request) {
     );
   }
 
-  await writeAudit(auth.admin, auth.user.id, "INSERT", "employee", data.employee_code, { full_name: data.full_name }).catch(() => undefined);
+  await writeAudit(auth.admin, auth.user, "ADD", "employee", data.employee_code, { full_name: data.full_name }).catch(() => undefined);
   return NextResponse.json({ employee: data }, { status: 201 });
 }

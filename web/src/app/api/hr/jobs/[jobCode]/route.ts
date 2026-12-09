@@ -26,7 +26,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ jobCo
       .select(SELECT_JOB)
       .maybeSingle();
     if (error || !data) return NextResponse.json({ error: "Could not update job status." }, { status: 404 });
-    await writeAudit(auth.admin, auth.user.id, isDeleted ? "DELETE" : "RESTORE", "job", jobCode, { is_deleted: isDeleted }).catch(() => undefined);
+    await writeAudit(auth.admin, auth.user, isDeleted ? "DELETE" : "RESTORE", "job", jobCode, { is_deleted: isDeleted }).catch(() => undefined);
     return NextResponse.json({ job: data });
   }
 
@@ -64,6 +64,6 @@ export async function PATCH(request: Request, context: { params: Promise<{ jobCo
     .select(SELECT_JOB)
     .maybeSingle();
   if (error || !data) return NextResponse.json({ error: "Could not update job." }, { status: 404 });
-  await writeAudit(auth.admin, auth.user.id, "UPDATE", "job", jobCode, { title: data.title, department_code: data.department_code }).catch(() => undefined);
+  await writeAudit(auth.admin, auth.user, "EDIT", "job", jobCode, { title: data.title, department_code: data.department_code }).catch(() => undefined);
   return NextResponse.json({ job: data });
 }

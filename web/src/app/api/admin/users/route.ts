@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     await auth.admin.auth.admin.deleteUser(data.user.id);
     return NextResponse.json({ error: "Invitation could not be saved." }, { status: 500 });
   }
-  try { await writeAudit(auth.admin, auth.user.id, "user.invited", "app_user", data.user.id, { email, role }); }
+  try { await writeAudit(auth.admin, auth.user, "ADD", "app_user", data.user.id, { email, full_name: fullName, role, status: "Pending" }); }
   catch { await auth.admin.auth.admin.deleteUser(data.user.id); return NextResponse.json({ error: "Invitation could not be recorded." }, { status: 500 }); }
   return NextResponse.json({ id: data.user.id }, { status: 201 });
 }
