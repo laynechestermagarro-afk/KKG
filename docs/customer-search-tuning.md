@@ -1,51 +1,43 @@
 # Customer Search Performance & Index Tuning (`S2-DBA-06`)
 
-This note lists the Customer query indexes on the live HOPE `customer` table
-(`custno`, `custname`, `address`, `payterm`) and how to check their query
-plans in the Supabase SQL Editor. Updated 2026-12-09 for the live schema; the
-first version described the archived `cust_no` / `cust_name` / `pay_terms`
-table.
+This note documents the Customer query indexes and how to verify query plans
+against larger datasets in Supabase SQL Editor or local PostgreSQL.
 
-## Customer Indexes
+## Tuned Customer Indexes
 
-| Index | Migration | Definition | Query pattern served |
-| --- | --- | --- | --- |
-| `customer_pkey` | `20261028090000` | `PRIMARY KEY (custno)` | Lookup by code, duplicate-code check on create |
-| `customer_search_trgm_idx` | `20261208100000` | `USING gin (customer_search_text(custno, custname, address, payterm) gin_trgm_ops)` | All-status contains search (`p_include_deleted = true`) |
-| `customer_active_search_trgm_idx` | `20261209130500` | same expression, `WHERE NOT is_deleted` | Active-only contains search |
-| `customer_active_name_code_idx` | `20261209130500` | `(custname, custno) WHERE NOT is_deleted` | Active list ordered by name, without a sort step |
-| `customer_active_payterm_idx` | `20261209130100` | `(payterm, custname) WHERE NOT is_deleted` | Active customers filtered by pay term |
-| `customer_inactive_name_idx` | `20261209130100` | `(custname) WHERE is_deleted` | Inactive (deleted) customer list |
-
-`search_customers(p_query, p_include_deleted)` and
-`search_customers_filtered(p_query, p_include_deleted, p_payterm)` use the
-trigram indexes. `search_customers_filtered` skips the text match when the
-query is blank and can filter by pay term (`COD`, `30D` or `45D`).
+| Index | Definition | Query Pattern Served |
+| --- | --- | --- |
+| `customer_cust_no_lower_key` | `UNIQUE (lower(cust_no))` | Case-insensitive duplicate-code checks on create |
+| `customer_active_name_code_idx` | `(cust_name, cust_no) WHERE NOT is_deleted` | Default active directory listing (`ORDER BY cust_name, cust_no`) without an explicit sort |
+| `customer_active_search_text_trgm_idx` | `USING gin (search_text gin_trgm_ops) WHERE NOT is_deleted` | Active-only contains search (`ILIKE '%term%'`) across `cust_no`, `cust_name`, `address`, and `pay_terms` |
+| `customer_search_text_trgm_idx` | `USING gin (search_text gin_trgm_ops)` | All-status contains search (`p_include_deleted = true`) |
 
 ## Verification Queries
 
+Run against a staging/test database with representative row volume (e.g., 5,000+ rows):
+
 ```sql
--- 1. Active list by name (expected: Index Scan using customer_active_name_code_idx)
+-- 1. Active directory listing (expected: Index Scan using customer_active_name_code_idx)
 EXPLAIN (ANALYZE, BUFFERS)
-SELECT custno, custname, address, payterm
+SELECT cust_no, cust_name, address, pay_terms
 FROM public.customer
 WHERE NOT is_deleted
-ORDER BY custname, custno;
+ORDER BY cust_name, cust_no;
 
--- 2. Active contains search (expected: Bitmap Index Scan on customer_active_search_trgm_idx)
+-- 2. Active trigram contains search (expected: Bitmap Index Scan on customer_active_search_text_trgm_idx)
 EXPLAIN (ANALYZE, BUFFERS)
-SELECT custno, custname
+SELECT cust_no, cust_name
 FROM public.customer
 WHERE NOT is_deleted
-  AND public.customer_search_text(custno, custname, address, payterm)
-      ILIKE public.contains_pattern('globus');
+  AND search_text ILIKE '%northstar%';
 
--- 3. Filtered search function: blank query, 30-day customers only
+-- 3. Filtered search RPC (skips ILIKE when query is blank)
 EXPLAIN (ANALYZE, BUFFERS)
-SELECT * FROM public.search_customers_filtered('', false, '30D');
+SELECT * FROM public.search_customers_filtered('', false, 'Net 30');
 ```
 
-> Note: the live table has under 100 rows, so PostgreSQL chooses a sequential
-> scan because it is cheaper than an index. To check that an index can be
-> used, run the query inside `begin; set local enable_seqscan = off; ...
-> rollback;`.
+> Note: On small demo tables (<100 rows), PostgreSQL intentionally chooses a
+> sequential scan because it is cheaper than probing an index. Use
+> `SET LOCAL enable_seqscan = off;` in a rolled-back transaction (as in
+> `supabase/tests/customer_search_performance.test.sql`) to confirm planner
+> index eligibility on small datasets.
