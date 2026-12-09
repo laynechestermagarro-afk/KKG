@@ -1,0 +1,42 @@
+# S3-TST-06: Bug reports and fix verification
+
+**Sprint:** 3 | **Due:** sprint day 9 | **Role:** Tester | **Tester:** _(your name)_ | **Build/commit tested:** _(fill in)_ | **Date run:** _(fill in)_
+
+Bug log and fix-verification record for Sprint 3. Focus: department, job, employee, job history, salary visibility.
+
+## Severity
+Critical = security/data loss/cannot log in | High = feature broken, no workaround | Medium = broken with workaround | Low = cosmetic.
+
+## Bug log
+| Bug ID | Test case | Title | Severity | Status (Open/Fixed/Verified/Reopened) | Assigned to | Found on | Fix PR | Verified on |
+|---|---|---|---|---|---|---|---|---|
+| BUG-001 | | | | | | | | |
+| BUG-002 | | | | | | | | |
+
+## Bug report template (copy one per bug, or use a GitHub issue)
+```
+Title:
+Severity:
+Found in build/commit:
+Test case ID:
+Environment (browser, account/role):
+Steps to reproduce:
+ 1.
+ 2.
+ 3.
+Expected result:
+Actual result:
+Screenshot / log / audit_log row:
+```
+
+## Fix verification checklist
+For each fixed bug:
+- [ ] Pull the latest merged build and re-run the exact steps.
+- [ ] Result matches expected; bug marked **Verified** (or **Reopened** with new evidence).
+- [ ] Re-run the related test case(s) and one neighbouring case to check nothing else broke.
+- [ ] Update the bug log above and close the issue.
+
+## Summary (fill at end of sprint)
+| Opened | Fixed | Verified | Reopened | Still open (by severity) |
+|---|---|---|---|---|
+| | | | | |
