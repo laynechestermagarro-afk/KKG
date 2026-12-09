@@ -1,0 +1,31 @@
+# S1-TST-03: Test cases: User Management
+
+**Sprint:** 1 | **Due:** sprint day 8 | **Role:** Tester | **Tester:** _(your name)_ | **Build/commit tested:** _(fill in)_ | **Date run:** _(fill in)_
+
+Covers add, edit, block/unblock, approve, designate admin, Superadmin hiding for Admin, and the last-superadmin guard.
+
+## Test setup
+- Test accounts: Superadmin, Admin, User (approved), User (pending), User (blocked). Create with the registered/approved accounts, not seed passwords.
+- Run each case on the team test database after the latest migration run.
+- Record Pass/Fail and put bug IDs in Notes.
+
+| TC ID | Scenario | Steps | Expected result | Result (Pass/Fail) | Notes |
+|---|---|---|---|---|---|
+| TC-S1-03-01 | User list shows users | Log in as Admin; open User Management | List of users shown with status and role | | |
+| TC-S1-03-02 | Add user | Click Add User; fill valid data; save | User created; appears in list | | |
+| TC-S1-03-03 | Add user validation | Save with blank required fields / duplicate email | Errors shown; nothing saved | | |
+| TC-S1-03-04 | Edit user | Open Edit User; change name; save | Change saved and shown in list | | |
+| TC-S1-03-05 | Block user | Click Block on an active user | Status shows blocked; user cannot log in | | |
+| TC-S1-03-06 | Unblock user | Click Unblock on that user | Status active; user can log in again | | |
+| TC-S1-03-07 | Approve pending user (Superadmin) | As Superadmin, approve a pending registered user | Status becomes approved; user can log in and set password | | |
+| TC-S1-03-08 | Admin cannot approve | As Admin, look for / try to approve a pending user | Option not available; direct request is rejected by the server | | |
+| TC-S1-03-09 | Designate admin (Superadmin) | As Superadmin, change a user's role to Admin | Role updated; user now sees Admin features | | |
+| TC-S1-03-10 | Admin cannot designate admin | As Admin, try to change a user's role to Admin or Superadmin | Not allowed in UI and rejected by server | | |
+| TC-S1-03-11 | Admin manages Users only | As Admin, open User Management | Only users with role User are listed and editable | | |
+| TC-S1-03-12 | Admin cannot see Superadmin | As Admin, search/filter the list for a Superadmin name | Superadmin accounts never appear | | |
+| TC-S1-03-13 | Admin cannot edit Superadmin by URL/API | As Admin, open the edit URL for a Superadmin id | 403/404; no data shown or changed | | |
+| TC-S1-03-14 | Last superadmin: block | With only one Superadmin, try to block it | Blocked by the system with a message | | |
+| TC-S1-03-15 | Last superadmin: change role/remove/disable | With only one Superadmin, try to change role, delete or disable it | Blocked with a message; still one active Superadmin | | |
+| TC-S1-03-16 | Two superadmins: block one | With two Superadmins, block one | Allowed; one active Superadmin remains; then guard applies to the last | | |
+| TC-S1-03-17 | Blocked user session | Block a user who is currently logged in; user clicks any page | Session ended or action refused on next request | | |
+| TC-S1-03-18 | Audit trail | Perform add/edit/block | audit_log has entries with the acting user (see S1-DBA-06) | | |
