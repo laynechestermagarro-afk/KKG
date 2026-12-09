@@ -10,7 +10,7 @@ const isSupabaseConfigured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && pro
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<AuthFrame eyebrow="Welcome back" title="Sign in to your workspace" description="Use your approved Hope, Inc. account to continue."><p role="status" className="text-center text-[12px] text-slate-500">Loading sign-in form...</p></AuthFrame>}>
+    <Suspense fallback={<AuthFrame variant="landing" eyebrow="Hope Technology Workspace" heroTitle={["Bring your business", "into focus."]} title="Sign in to your workspace" description="One secure workspace for the people, operations, and decisions that move your business forward."><p role="status" className="text-center text-[12px] text-slate-500">Loading sign-in form...</p></AuthFrame>}>
       <LoginForm/>
     </Suspense>
   );
@@ -68,6 +68,15 @@ function LoginForm() {
         setError(appUser.blocked ? "This account has been blocked." : "This account is pending approval.");
         setIsSubmitting(false);
         return;
+      }
+      if (process.env.NODE_ENV === "development") {
+        const previewResponse = await fetch("/api/auth/dev-login", { method: "DELETE" });
+        if (!previewResponse.ok) {
+          await supabase.auth.signOut();
+          setError("Could not leave local preview. Please try signing in again.");
+          setIsSubmitting(false);
+          return;
+        }
       }
       if (appUser.must_set_password) { router.push("/set-password?first=1"); return; }
     }

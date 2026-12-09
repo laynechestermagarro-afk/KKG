@@ -1,4 +1,13 @@
+"use client";
+
+import Link from "next/link";
+import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
+
+const LoginHeroScene = dynamic(() => import("./login-hero-scene"), {
+  ssr: false,
+  loading: () => <div className="login-3d-scene" aria-hidden="true"><div className="login-3d-glow" /></div>,
+});
 
 type AuthFrameProps = {
   eyebrow: string;
@@ -6,6 +15,8 @@ type AuthFrameProps = {
   description: string;
   children: ReactNode;
   footer?: ReactNode;
+  variant?: "default" | "landing";
+  heroTitle?: [string, string];
 };
 
 const fieldIcons = {
@@ -14,20 +25,75 @@ const fieldIcons = {
   password: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></>,
 };
 
-export function AuthFrame({ eyebrow, title, description, children, footer }: AuthFrameProps) {
+export function AuthFrame({ eyebrow, title, description, children, footer, variant = "default", heroTitle }: AuthFrameProps) {
+  if (variant === "landing") {
+    return (
+      <main data-erp-theme="auth-hero" className="login-hero min-h-screen overflow-hidden">
+        <div className="login-aurora login-aurora-one" aria-hidden="true" />
+        <div className="login-aurora login-aurora-two" aria-hidden="true" />
+        <header className="login-nav">
+          <Link href="/login" className="login-brand" aria-label="Hope Technologies home">
+            <span className="login-brand-mark" aria-hidden="true">H</span>
+            <span><strong>Hope Technologies</strong><small>Technology workspace</small></span>
+          </Link>
+          <div className="login-nav-caption">Technology · Operations · Finance</div>
+          <nav aria-label="Account navigation" className="login-nav-actions">
+            <a className="login-nav-signin" href="#sign-in-form">Sign in <span aria-hidden="true">↗</span></a>
+          </nav>
+        </header>
+
+        <section className="login-landing-hero" aria-labelledby="login-hero-title">
+          <LoginHeroScene />
+          <div className="login-hero-content">
+            <div className="login-hero-copy">
+              <div className="login-hero-eyebrow"><span aria-hidden="true" />{eyebrow}</div>
+              <h1 id="login-hero-title">{heroTitle ? <>{heroTitle[0]}<br /><span>{heroTitle[1]}</span></> : title}</h1>
+              <p>{description}</p>
+            </div>
+            <div className="login-hero-actions">
+              <a className="login-primary-action" href="#sign-in-form">Sign in to your workspace <span aria-hidden="true">›</span></a>
+            </div>
+            <div className="login-proof-row" aria-label="Workspace capabilities">
+              <span>Operations</span><i aria-hidden="true" /><span>Finance</span><i aria-hidden="true" /><span>People</span><i aria-hidden="true" /><span>Reporting</span>
+            </div>
+          </div>
+          <div className="login-hero-bottom-glow" aria-hidden="true" />
+        </section>
+
+        <section id="sign-in-form" tabIndex={-1} className="login-form-section" aria-labelledby="login-panel-title">
+          <div className="login-form-intro">
+            <div className="login-form-kicker">Secure workspace access</div>
+            <h2 id="login-panel-title">Welcome back.</h2>
+            <p>Sign in with your approved Hope Technologies account to continue to your workspace.</p>
+            <div className="login-form-security"><span aria-hidden="true">✓</span> Role-based access for your team</div>
+          </div>
+          <div className="login-panel">
+            <div className="login-panel-heading">
+              <div><p>Account sign in</p><h2>Sign in to your workspace</h2></div>
+              <span aria-hidden="true" className="login-panel-mark">H</span>
+            </div>
+            {children}
+            {footer && <div className="login-panel-footer">{footer}</div>}
+          </div>
+        </section>
+        <footer className="login-site-footer"><span>HOPE TECHNOLOGIES</span><span>Technology workspace</span></footer>
+      </main>
+    );
+  }
+
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#eef3f8] px-4 py-4 sm:px-7 sm:py-7 lg:p-10">
+    <main data-erp-theme="auth" className="relative min-h-screen overflow-hidden bg-[#eef3f8] px-4 py-4 sm:px-7 sm:py-7 lg:p-10">
       <div aria-hidden="true" className="pointer-events-none absolute -left-32 top-[-11rem] h-[28rem] w-[28rem] rounded-full bg-blue-200/35 blur-3xl"/>
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-48 right-[-8rem] h-[34rem] w-[34rem] rounded-full bg-teal-100/45 blur-3xl"/>
-      <section className="relative mx-auto flex min-h-[calc(100vh-2rem)] max-w-[1280px] overflow-hidden rounded-[24px] border border-white/80 bg-white shadow-[0_30px_90px_rgba(15,35,65,.14)] sm:min-h-[calc(100vh-3.5rem)] sm:rounded-[30px] lg:min-h-[min(860px,calc(100vh-5rem))]">
-        <aside className="relative hidden w-[47%] shrink-0 flex-col overflow-hidden bg-[#101b2d] px-11 py-10 text-white lg:flex xl:px-16">
+      <section className="auth-card relative mx-auto flex min-h-[calc(100vh-2rem)] max-w-[1280px] overflow-hidden rounded-[24px] border border-white/80 bg-white shadow-[0_30px_90px_rgba(15,35,65,.14)] sm:min-h-[calc(100vh-3.5rem)] sm:rounded-[30px] lg:min-h-[min(860px,calc(100vh-5rem))]">
+        <aside className="auth-visual relative hidden w-[47%] shrink-0 flex-col overflow-hidden bg-[#101b2d] px-11 py-10 text-white lg:flex xl:px-16">
           <div aria-hidden="true" className="pointer-events-none absolute -right-36 top-[18%] h-[28rem] w-[28rem] rounded-full border border-white/[0.07]"/>
           <div aria-hidden="true" className="pointer-events-none absolute -right-20 top-[25%] h-[20rem] w-[20rem] rounded-full border border-white/[0.08]"/>
           <div aria-hidden="true" className="pointer-events-none absolute bottom-[-13rem] left-[-10rem] h-[31rem] w-[31rem] rounded-full bg-[#0f766e]/25 blur-3xl"/>
 
           <div className="relative flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-[13px] bg-gradient-to-br from-[#4d83ff] to-[#0f766e] text-[19px] font-black text-white shadow-[0_9px_24px_rgba(37,99,235,.35)]">H</span>
-            <span><span className="block text-[13px] font-bold tracking-tight">Hope, Inc. ERP</span><span className="mt-0.5 block text-[8px] font-semibold uppercase tracking-[.2em] text-slate-400">Business platform</span></span>
+            <span><span className="block text-[13px] font-bold tracking-tight">Hope Technologies ERP</span><span className="mt-0.5 block text-[8px] font-semibold uppercase tracking-[.2em] text-slate-400">Technology platform</span></span>
           </div>
 
           <div className="relative my-auto max-w-[440px] py-12">
@@ -44,13 +110,13 @@ export function AuthFrame({ eyebrow, title, description, children, footer }: Aut
             </div>
           </div>
 
-          <div className="relative flex items-center justify-between border-t border-white/[0.08] pt-4 text-[8px] text-slate-400"><span>HOPE, INC. · INTERNAL ACCESS</span><span>ERP WORKSPACE</span></div>
+          <div className="relative flex items-center justify-between border-t border-white/[0.08] pt-4 text-[8px] text-slate-400"><span>HOPE TECHNOLOGIES · INTERNAL ACCESS</span><span>TECHNOLOGY WORKSPACE</span></div>
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col items-center px-5 py-6 sm:px-10 sm:py-9 lg:px-12 lg:py-10 xl:px-16">
           <div className="flex w-full max-w-[430px] items-center gap-2.5 lg:hidden">
             <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-gradient-to-br from-[#4d83ff] to-[#0f766e] text-[15px] font-black text-white shadow-[0_6px_14px_rgba(37,99,235,.2)]">H</span>
-            <span><span className="block text-[11px] font-bold text-slate-900">Hope, Inc. ERP</span><span className="block text-[7px] font-semibold uppercase tracking-[.16em] text-slate-400">Business platform</span></span>
+            <span><span className="block text-[11px] font-bold text-slate-900">Hope Technologies ERP</span><span className="block text-[7px] font-semibold uppercase tracking-[.16em] text-slate-400">Technology platform</span></span>
           </div>
 
           <div className="my-auto w-full max-w-[430px] py-8 sm:py-10">
@@ -63,7 +129,7 @@ export function AuthFrame({ eyebrow, title, description, children, footer }: Aut
             {footer && <div className="mt-6 border-t border-slate-100 pt-5">{footer}</div>}
           </div>
 
-          <div className="w-full max-w-[430px] text-center text-[8px] text-slate-400">Hope, Inc. ERP <span className="mx-1.5 text-slate-300">·</span> Internal access portal</div>
+          <div className="w-full max-w-[430px] text-center text-[8px] text-slate-400">Hope Technologies ERP <span className="mx-1.5 text-slate-300">·</span> Internal access portal</div>
         </section>
       </section>
     </main>

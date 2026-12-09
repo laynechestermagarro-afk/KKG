@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import WorkspaceClient from "./workspace-client";
 import { getAccessibleModules, type AppRole } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { cookies } from "next/headers";
 
 export const dynamic = "force-dynamic";
 
