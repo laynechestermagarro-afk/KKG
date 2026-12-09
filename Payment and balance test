@@ -1,0 +1,26 @@
+# S4-TST-02: Payment and balance tests
+
+**Sprint:** 4 | **Due:** sprint day 7 | **Role:** Tester | **Tester:** _(your name)_ | **Build/commit tested:** _(fill in)_ | **Date run:** _(fill in)_
+
+Record payments; balance per transaction and per customer.
+
+## Test setup
+- Test accounts: Superadmin, Admin, User (approved), User (pending), User (blocked). Create with the registered/approved accounts, not seed passwords.
+- Run each case on the team test database after the latest migration run.
+- Record Pass/Fail and put bug IDs in Notes.
+
+| TC ID | Scenario | Steps | Expected result | Result (Pass/Fail) | Notes |
+|---|---|---|---|---|---|
+| TC-S4-02-01 | Record full payment | Pay exact total | Balance 0; status paid | | |
+| TC-S4-02-02 | Partial payment | Pay less than total | Balance = total - payment | | |
+| TC-S4-02-03 | Multiple payments | Make two partial payments | Balance reduces each time; both listed | | |
+| TC-S4-02-04 | Overpayment | Pay more than balance | Rejected or flagged per spec | | |
+| TC-S4-02-05 | Payment validation | 0, negative, text, blank date | Rejected | | |
+| TC-S4-02-06 | Payment date before sale date | Enter earlier date | Rejected or per spec | | |
+| TC-S4-02-07 | Balance per transaction | Open balance view | Matches manual calculation | | |
+| TC-S4-02-08 | Balance per customer | Customer with several sales | Sum of transaction balances | | |
+| TC-S4-02-09 | Edit line item after payment | Change quantity on a paid sale | Balance recalculated correctly | | |
+| TC-S4-02-10 | Delete sale with payments | Try delete | Blocked (S4-DBA-05) | | |
+| TC-S4-02-11 | Delete payment (if allowed) | Delete a payment | Balance restored | | |
+| TC-S4-02-12 | Rights | Payment-related rights toggled | UI and server follow | | |
+| TC-S4-02-13 | Rounding | Prices with cents x quantities | Totals and balances to 2 decimals, no drift | | |
