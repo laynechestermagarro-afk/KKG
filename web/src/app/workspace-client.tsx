@@ -491,8 +491,15 @@ export default function WorkspaceClient({
   }
 
   async function toggleCustomer(customer: Customer) {
+    const action = customer.status === "Active" ? "delete" : "restore";
+    const requiredRight = action === "delete" ? "delete_customer" : "edit_customer";
+    if (!canRight(requiredRight)) {
+      setCustomerLoadError(`You do not have permission to ${action} customers.`);
+      return;
+    }
+    setCustomerLoadError("");
+    setCustomerNotice("");
     try {
-      const action = customer.status === "Active" ? "delete" : "restore";
       const response = await fetch(`/api/customers/${encodeURIComponent(customer.code)}`, {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }),
       });
