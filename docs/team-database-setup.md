@@ -326,3 +326,12 @@ These tables have RLS enabled and no direct policies for `anon` or
 the caller's action right before using the private `service_role` client.
 Browser clients cannot bypass those route checks by querying the tables
 directly.
+
+### Extended Customer demo data
+
+The base migration (`20261206090200_seed_customer_product_demo.sql`) seeds five
+customers (`C-001`–`C-005`). For larger QA/demo walkthroughs covering all eight
+payment terms (`COD`, `Prepaid`, `Net 7`, `Net 15`, `Net 30`, `Net 45`, `Net 60`,
+`Net 90`) and additional active/inactive accounts, run the idempotent seed file
+[`supabase/seeds/customer_demo_data.sql`](../supabase/seeds/customer_demo_data.sql)
+in the SQL Editor or via `psql` against a non-production project.
