@@ -1,0 +1,29 @@
+# S3-TST-04: Salary visibility and HR per-right permission tests
+
+**Sprint:** 3 | **Due:** sprint day 8 | **Role:** Tester | **Tester:** _(your name)_ | **Build/commit tested:** _(fill in)_ | **Date run:** _(fill in)_
+
+The View Job History right controls job history and salary visibility.
+
+## Test setup
+- Test accounts: Superadmin, Admin, User (approved), User (pending), User (blocked). Create with the registered/approved accounts, not seed passwords.
+- Run each case on the team test database after the latest migration run.
+- Record Pass/Fail and put bug IDs in Notes.
+
+## Visibility matrix
+| Account | View Job History right | Profile: job timeline | Profile: salary | Employee list: salary col. | Job History report | Direct API/URL | Result | Bug ID |
+|---|---|---|---|---|---|---|---|---|
+| User | No | Hidden | Hidden | Hidden | Refused | 403 | | |
+| User | Yes | Visible | Visible | Per spec | Allowed | 200 | | |
+| Admin | No | Hidden | Hidden | Hidden | Refused | 403 | | |
+| Admin | Yes | Visible | Visible | Per spec | Allowed | 200 | | |
+| Superadmin | n/a | Visible | Visible | Visible | Allowed | 200 | | |
+
+## HR per-right cases
+| TC ID | Scenario | Steps | Expected result | Result (Pass/Fail) | Notes |
+|---|---|---|---|---|---|
+| TC-S3-04-01 | Department Add/Edit/Delete | Toggle each right, test UI and direct call | Follows the right | | |
+| TC-S3-04-02 | Job Add/Edit/Delete | Same | Follows the right | | |
+| TC-S3-04-03 | Employee Add/Edit/Delete/Restore | Same | Follows the right | | |
+| TC-S3-04-04 | Job History Add/Edit/Delete | Same | Follows the right | | |
+| TC-S3-04-05 | Salary not leaked in other places | Check page source, API JSON, exports, error messages without the right | Salary absent everywhere | | |
+| TC-S3-04-06 | Right removed mid-session | Remove View Job History while logged in; reload profile | Salary hidden immediately | | |
