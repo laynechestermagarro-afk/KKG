@@ -1,0 +1,31 @@
+# S2-TST-05: Regression test of Sprint 1
+
+**Sprint:** 2 | **Due:** sprint day 9 | **Role:** Tester | **Tester:** _(your name)_ | **Build/commit tested:** _(fill in)_ | **Date run:** _(fill in)_
+
+Re-run earlier test cases against the latest build to confirm nothing broke.
+
+## Test setup
+- Test accounts: Superadmin, Admin, User (approved), User (pending), User (blocked). Create with the registered/approved accounts, not seed passwords.
+- Run each case on the team test database after the latest migration run.
+- Record Pass/Fail and put bug IDs in Notes.
+
+## Regression run
+| Area | Original test cases | Re-run? | Result | Bug ID | Notes |
+|---|---|---|---|---|---|
+| Register | S1-TST-02 (REG) | | | | |
+| Login / logout | S1-TST-02 (LOG) | | | | |
+| Set password | S1-TST-02 (SET) | | | | |
+| Reset password | S1-TST-02 (RST) | | | | |
+| User Management | S1-TST-03 | | | | |
+| Permission matrix | S1-TST-04 | | | | |
+| Smoke test | S1-TST-05 (run the automated suite) | | | | |
+
+## New-code risk areas to focus on
+- Rights checks now also applied to Customer/Product.
+- Changes to menu/sidebar for new modules.
+- Any migration since Sprint 1.
+
+## Result
+- Total re-run: __ | Passed: __ | Failed: __
+- New bugs logged: _(IDs)_
+- Sign-off: _(name, date)_
