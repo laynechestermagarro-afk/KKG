@@ -85,8 +85,10 @@ password changes: each team member keeps the password they already set.
 
 - A new account created with Supabase Auth (sign-up, or **Authentication >
   Users > Add user** in the dashboard) gets an `app_user` row automatically.
-  Development rule: new accounts are `superadmin` and `Active` (the column
-  defaults). Change those defaults before real users can sign up.
+  New accounts are `user` and `Active` (the column defaults;
+  `20261209120000_app_user_role_management.sql` on `main` changed the role
+  default from `superadmin`). A User sees only the Dashboard until an Admin
+  or Superadmin grants rights.
 - The last Active superadmin cannot be blocked, deactivated, demoted or
   removed.
 - To add a team member later, create their account in **Authentication >
@@ -128,6 +130,8 @@ each file in its own transaction.
 | `20261208100600_audit_log_query.sql` | S4-DBA-04, S1-DBA-06 | `audit_user()` records the signed-in email, `report_audit_log(...)` |
 | `20261208100700_final_review_fixes.sql` | S4-DBA-06 | pinned function search paths, required columns, payment amount > 0 |
 | `20261209090000_app_user_signin_superadmins.sql` | S1-DBA-05 | `app_user` sign-in columns, sign-up trigger, superadmin seed, `has_right()`, read policies, `replace_user_rights()` |
+| `20261209100100_audit_log_superadmin_read.sql` | access | only active superadmins can read `audit_log` |
+| `20261209100200_report_audit_log_app_access.sql` | S4-DBA-04 | the web app (service role) can read and add `audit_log` rows and run `report_audit_log`; its search also matches the actor and record key |
 
 S2-DBA-01 (active views), S2-DBA-03 (payterm and unit checks), S2-DBA-04 and
 S3-DBA-04 (child-record delete checks), S2-DBA-05 and S3-DBA-05 (demo data) and

@@ -57,8 +57,9 @@ Example: `select * from report_audit_log(p_table => 'customer', p_action => 'edi
 - RLS is on for every public table. Business tables have select / insert /
   update policies for `authenticated` only (no delete policy); signed-out
   visitors see nothing.
-- `audit_log`: signed-in users can read it; nobody can change it (no write
-  policies, plus append-only triggers).
+- `audit_log`: only active superadmins can read it
+  (`20261209100100_audit_log_superadmin_read.sql`); nobody can change it (no
+  write policies, plus append-only triggers).
 - `app_user` and the rights tables: signed-in users can read the role,
   module and rights lists, their own `app_user` row and their own rights;
   admins and superadmins can read all. Changes go through the server

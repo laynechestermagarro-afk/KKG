@@ -89,7 +89,7 @@ export async function POST(request: Request, context: Context) {
     return NextResponse.json({ error: "Could not add job history entry." }, { status: 400 });
   }
 
-  await writeAudit(auth.admin, auth.user.id, "INSERT", "employee_job_history", String(data.id), {
+  await writeAudit(auth.admin, auth.user, "ADD", "employee_job_history", String(data.id), {
     employee_code: employeeCode,
     effective_date: data.effective_date,
     job_code: data.job_code,
@@ -147,7 +147,7 @@ export async function PATCH(request: Request, context: Context) {
     );
   }
 
-  await writeAudit(auth.admin, auth.user.id, "UPDATE", "employee_job_history", String(data.id), {
+  await writeAudit(auth.admin, auth.user, "EDIT", "employee_job_history", String(data.id), {
     employee_code: employeeCode,
     effective_date: data.effective_date,
     job_code: data.job_code,
@@ -184,7 +184,7 @@ export async function DELETE(request: Request, context: Context) {
     return NextResponse.json({ error: "Could not delete job history entry." }, { status: 404 });
   }
 
-  await writeAudit(auth.admin, auth.user.id, "DELETE", "employee_job_history", String(data.id), {
+  await writeAudit(auth.admin, auth.user, "DELETE", "employee_job_history", String(data.id), {
     employee_code: employeeCode,
     effective_date: data.effective_date,
   }).catch(() => undefined);
