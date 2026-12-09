@@ -1,0 +1,29 @@
+Test cases: sales transaction and price-as-of-date# S4-TST-01: Test cases: sales transaction and price-as-of-date
+
+**Sprint:** 4 | **Due:** sprint day 5 | **Role:** Tester | **Tester:** _(your name)_ | **Build/commit tested:** _(fill in)_ | **Date run:** _(fill in)_
+
+Sales list, New Sale header, line items and unit price lookup by sales date.
+
+## Test setup
+- Test accounts: Superadmin, Admin, User (approved), User (pending), User (blocked). Create with the registered/approved accounts, not seed passwords.
+- Run each case on the team test database after the latest migration run.
+- Record Pass/Fail and put bug IDs in Notes.
+
+| TC ID | Scenario | Steps | Expected result | Result (Pass/Fail) | Notes |
+|---|---|---|---|---|---|
+| TC-S4-01-01 | Sales list and search | Open Sales; search by transaction/customer | Correct results | | |
+| TC-S4-01-02 | New Sale header | Click New Sale | Transaction number auto-generated and unique | | |
+| TC-S4-01-03 | Customer and salesperson drop-downs | Open both | Only active customers/employees | | |
+| TC-S4-01-04 | Create sale (valid) | Fill header; save | Saved; appears in list | | |
+| TC-S4-01-05 | Header validation | Missing customer / date | Errors | | |
+| TC-S4-01-06 | Add line item | Choose product and quantity | Line saved; amount = qty x unit price; total updates | | |
+| TC-S4-01-07 | Unit price auto-fill (today) | Add item with sales date today | Price = price effective on/before today | | |
+| TC-S4-01-08 | Unit price as of past date | Set sales date in the past; add item | Price = price valid on that date, not the current price | | |
+| TC-S4-01-09 | Price changes after sale | Change product price later | Existing line keeps its price | | |
+| TC-S4-01-10 | Product with no price on that date | Sales date before first price | Clear message or blocked per spec | | |
+| TC-S4-01-11 | Quantity validation | 0, negative, decimal, text | Rejected | | |
+| TC-S4-01-12 | Edit line item | Change quantity | Amount and total recalculated | | |
+| TC-S4-01-13 | Delete line item | Delete a line | Removed; total recalculated | | |
+| TC-S4-01-14 | Duplicate product on same sale | Add same product twice | Per spec (merge or allow); record result | | |
+| TC-S4-01-15 | Change sales date after lines exist | Edit date | Prices re-evaluated or locked per spec; record result | | |
+| TC-S4-01-16 | Rights | Sale and Sale Detail rights toggled | UI and server follow | | |
