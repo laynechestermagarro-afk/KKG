@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
+import { hasAnyRight, requireAppUser, writeAudit } from "@/lib/auth/require-app-user";
 import { validateCustomer } from "@/lib/catalog-validation";
 
 export async function PATCH(request: Request, context: { params: Promise<{ customerCode: string }> }) {
   const auth = await requireAppUser();
-  if ("response" in auth) return auth.response;
+  if ("response" in auth && auth.response) return auth.response;
   const { customerCode } = await context.params;
   const body = await request.json().catch(() => null);
   if (body?.action === "delete" || body?.action === "restore") {
@@ -20,5 +20,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ custo
   if ("error" in validated) return NextResponse.json({ error: validated.error }, { status: 400 });
   const { data, error } = await auth.admin.from("customer").update({ cust_name: validated.data.cust_name, address: validated.data.address, pay_terms: validated.data.pay_terms, stamp: `EDITED ${auth.user.full_name} ${new Date().toISOString()}` }).eq("cust_no", customerCode).select("cust_no,cust_name,address,pay_terms,is_deleted,stamp,created_at,updated_at").maybeSingle();
   if (error || !data) return NextResponse.json({ error: "Could not update customer." }, { status: error?.code === "23505" ? 409 : 404 });
+  try {
+    await writeAudit(auth.admin, auth.user.id, "UPDATE", "customer", data.cust_no, {
+      cust_name: data.cust_name,
+      address: data.address,
+      pay_terms: data.pay_terms,
+    });
+  } catch {
+    return NextResponse.json({ error: "Customer updated, but audit logging failed. Contact support." }, { status: 500 });
+  }
   return NextResponse.json({ customer: data });
 }
