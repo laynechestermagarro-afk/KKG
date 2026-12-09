@@ -1,0 +1,36 @@
+# S4-TST-03: Report tests: all seven reports
+
+**Sprint:** 4 | **Due:** sprint day 8 | **Role:** Tester | **Tester:** _(your name)_ | **Build/commit tested:** _(fill in)_ | **Date run:** _(fill in)_
+
+Product Master List, Active Employees, All Employees, Employee Job History, Top Customers, Top Products, Top Sales.
+
+## Test setup
+- Test accounts: Superadmin, Admin, User (approved), User (pending), User (blocked). Create with the registered/approved accounts, not seed passwords.
+- Run each case on the team test database after the latest migration run.
+- Record Pass/Fail and put bug IDs in Notes.
+
+| TC ID | Scenario | Steps | Expected result | Result (Pass/Fail) | Notes |
+|---|---|---|---|---|---|
+| TC-S4-03-01 | Product Master List: runs with data | Open the report as a user with that report's right | Report shows correct rows and columns; totals correct | | |
+| TC-S4-03-02 | Product Master List: no right | Open the report (menu and direct URL) without its right | Hidden in menu; server refuses | | |
+| TC-S4-03-03 | Active Employees: runs with data | Open the report as a user with that report's right | Report shows correct rows and columns; totals correct | | |
+| TC-S4-03-04 | Active Employees: no right | Open the report (menu and direct URL) without its right | Hidden in menu; server refuses | | |
+| TC-S4-03-05 | All Employees: runs with data | Open the report as a user with that report's right | Report shows correct rows and columns; totals correct | | |
+| TC-S4-03-06 | All Employees: no right | Open the report (menu and direct URL) without its right | Hidden in menu; server refuses | | |
+| TC-S4-03-07 | Employee Job History: runs with data | Open the report as a user with that report's right | Report shows correct rows and columns; totals correct | | |
+| TC-S4-03-08 | Employee Job History: no right | Open the report (menu and direct URL) without its right | Hidden in menu; server refuses | | |
+| TC-S4-03-09 | Top Customers: runs with data | Open the report as a user with that report's right | Report shows correct rows and columns; totals correct | | |
+| TC-S4-03-10 | Top Customers: no right | Open the report (menu and direct URL) without its right | Hidden in menu; server refuses | | |
+| TC-S4-03-11 | Top Products: runs with data | Open the report as a user with that report's right | Report shows correct rows and columns; totals correct | | |
+| TC-S4-03-12 | Top Products: no right | Open the report (menu and direct URL) without its right | Hidden in menu; server refuses | | |
+| TC-S4-03-13 | Top Sales: runs with data | Open the report as a user with that report's right | Report shows correct rows and columns; totals correct | | |
+| TC-S4-03-14 | Top Sales: no right | Open the report (menu and direct URL) without its right | Hidden in menu; server refuses | | |
+| TC-S4-03-15 | Top reports: date range | Set start/end dates for each Top report | Only sales in range counted; boundaries inclusive | | |
+| TC-S4-03-16 | Top reports: invalid range | End date before start date | Validation error | | |
+| TC-S4-03-17 | Top N | Try N = 1, 5, 10, larger than data, 0, negative | Correct count of rows; invalid values rejected | | |
+| TC-S4-03-18 | Top reports: ties | Two items with equal totals | Order is stable/consistent; documented | | |
+| TC-S4-03-19 | Top reports: empty range | Range with no sales | Empty-state message; no error | | |
+| TC-S4-03-20 | Employee Job History report | Run with and without View Job History right | Salary hidden without the right | | |
+| TC-S4-03-21 | Print | Click Print on each report | Print preview shows the report only, no menus | | |
+| TC-S4-03-22 | Save as PDF | Use Save as PDF on each report | PDF matches the screen; readable; correct title/date | | |
+| TC-S4-03-23 | Report data check | Compare one report against a direct DB query (S4-DBA-03) | Numbers match | | |
