@@ -1,0 +1,27 @@
+v# S3-TST-02: Test cases: employee
+
+**Sprint:** 3 | **Due:** sprint day 5 | **Role:** Tester | **Tester:** _(your name)_ | **Build/commit tested:** _(fill in)_ | **Date run:** _(fill in)_
+
+Employee list, search/filter, create/edit, soft delete/restore and separation date.
+
+## Test setup
+- Test accounts: Superadmin, Admin, User (approved), User (pending), User (blocked). Create with the registered/approved accounts, not seed passwords.
+- Run each case on the team test database after the latest migration run.
+- Record Pass/Fail and put bug IDs in Notes.
+
+| TC ID | Scenario | Steps | Expected result | Result (Pass/Fail) | Notes |
+|---|---|---|---|---|---|
+| TC-S3-02-01 | Employee list | Open Employee | Active employees listed | | |
+| TC-S3-02-02 | Search by name / number | Search both | Correct results | | |
+| TC-S3-02-03 | Filter by department and job | Apply each filter | Only matching employees | | |
+| TC-S3-02-04 | Create employee (valid) | Fill all required fields; save | Saved; appears in list | | |
+| TC-S3-02-05 | Required fields | Leave required blank | Errors; nothing saved | | |
+| TC-S3-02-06 | Duplicate employee number | Reuse an existing empno | Rejected | | |
+| TC-S3-02-07 | Invalid dates | Hire date in the future / birth date after hire date | Validation error or per spec | | |
+| TC-S3-02-08 | Department and job drop-downs | Open both lists | Only active departments/jobs offered | | |
+| TC-S3-02-09 | Edit employee | Change department; save | Saved; reflected in current job/department view | | |
+| TC-S3-02-10 | Link to app user | Link employee to a user (app_user.empno) | Link saved; one employee per user | | |
+| TC-S3-02-11 | Separation date | Set a separation date | Employee moves out of Active Employees; stays in All Employees | | |
+| TC-S3-02-12 | Separation date before hire date | Enter earlier date | Rejected | | |
+| TC-S3-02-13 | Soft delete / restore | Delete then restore | Works; audit stamp updated | | |
+| TC-S3-02-14 | Profile page | Open employee profile | Details shown; timeline per S3-TST-03 | | |
