@@ -129,6 +129,14 @@
     let supabaseClient = null;
     // Read before the Supabase client clears the link details from the URL.
     let passwordRecoveryPending = location.hash.includes('type=recovery');
+    // An expired or already-used email link comes back with an error instead
+    // of a session (in the hash for implicit flow, in the query for PKCE).
+    const authLinkError = (() => {
+      const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+      const query = new URLSearchParams(location.search);
+      return hash.get('error_description') || query.get('error_description')
+        || hash.get('error') || query.get('error') || '';
+    })();
 
     // Supabase keeps the session in localStorage when "Remember me" is ticked,
     // otherwise in sessionStorage so it ends when the browser closes.
@@ -178,23 +186,50 @@
     // ========== Current user state ==========
     let currentUser = null;
 
-    // During development every signed-in account is treated as superadmin
-    // (team rule: default role for all signups in DEV is 'superadmin').
-    function userFromSupabase(user) {
+    // The role (superadmin, admin or user) comes from public.app_user, which
+    // Supabase fills in for every sign-up. New sign-ups start as 'user'; a
+    // superadmin gives admin or superadmin access in User Management.
+    function userFromSupabase(user, profile) {
       const meta = user.user_metadata || {};
-      const firstName = meta.first_name || (user.email || 'User').split('@')[0];
-      const lastName = meta.last_name || '';
+      const metaName = [meta.first_name, meta.last_name].filter(Boolean).join(' ');
+      const name = metaName || profile.full_name || (user.email || 'User').split('@')[0];
       return {
         id: user.id,
         email: user.email,
-        name: (firstName + ' ' + lastName).trim(),
-        role: 'superadmin',
-        firstName
+        name,
+        role: profile.role,
+        firstName: name.split(' ')[0]
       };
     }
 
+    // An error whose message is safe to show as-is on the sign-in form.
+    function accessError(message) {
+      const error = new Error(message);
+      error.accessDenied = true;
+      return error;
+    }
+
     async function startSignedInSession(user) {
-      currentUser = userFromSupabase(user);
+      const supabase = getSupabase();
+      const { data: profile, error } = await supabase
+        .from('app_user')
+        .select('role, status, blocked, full_name')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (error) throw error;
+
+      let problem = '';
+      if (!profile) problem = 'We could not find a Shop KKG profile for this account. Contact a superadmin.';
+      else if (profile.blocked) problem = 'This account has been blocked. Contact a superadmin.';
+      else if (profile.status === 'Pending') problem = 'This account is waiting for approval.';
+      else if (profile.status !== 'Active') problem = 'This account is inactive. Contact a superadmin.';
+      if (problem) {
+        await supabase.auth.signOut().catch(() => {});
+        currentUser = null;
+        throw accessError(problem);
+      }
+
+      currentUser = userFromSupabase(user, profile);
       await loadShopData();
       showDashboard();
     }
@@ -217,16 +252,31 @@
         }
       });
 
+      if (authLinkError) {
+        // Drop the error from the address bar so a reload starts clean.
+        history.replaceState(null, '', location.pathname);
+        passwordRecoveryPending = false;
+        openModal('reset');
+        showFormMessage('resetError', 'That email link is invalid or has expired. If you were resetting your password, enter your email to get a new link.');
+      }
+
       try {
         const { data, error } = await supabase.auth.getSession();
         if (error) throw error;
         // A password-recovery link opens the set-password form instead.
         if (data.session && !passwordRecoveryPending) {
           await startSignedInSession(data.session.user);
+        } else if (data.session && !document.getElementById('setPasswordModal').classList.contains('active')) {
+          // Fallback in case the PASSWORD_RECOVERY event fired before we listened.
+          openSetPassword(data.session.user.email);
         }
       } catch (err) {
         console.error('Could not restore the Supabase session.', err);
         currentUser = null;
+        if (err.accessDenied) {
+          openModal('login');
+          showFormMessage('loginError', err.message);
+        }
       }
     }
 
@@ -235,6 +285,10 @@
       if (name === 'reset') {
         document.getElementById('resetSuccess').classList.remove('show');
         document.getElementById('resetError').classList.remove('show');
+        // Carry over an email already typed on the sign-in form.
+        const loginEmail = document.getElementById('loginEmail').value.trim();
+        const resetEmail = document.getElementById('resetEmail');
+        if (loginEmail && !resetEmail.value) resetEmail.value = loginEmail;
       }
       document.getElementById(name + 'Modal').classList.add('active');
       document.body.style.overflow = 'hidden';
@@ -323,7 +377,7 @@
       } catch (err) {
         console.error('Login error:', err);
         currentUser = null;
-        showFormMessage('loginError', 'Login failed: ' + dbErrorMessage(err));
+        showFormMessage('loginError', err.accessDenied ? err.message : 'Login failed: ' + dbErrorMessage(err));
       } finally {
         setButtonBusy(form, false);
       }
@@ -376,7 +430,7 @@
           'Almost done! We sent a confirmation link to ' + email + '. Open it, then sign in.');
       } catch (err) {
         console.error('Register error:', err);
-        showFormMessage('registerError', 'Registration failed: ' + dbErrorMessage(err));
+        showFormMessage('registerError', err.accessDenied ? err.message : 'Registration failed: ' + dbErrorMessage(err));
       } finally {
         setButtonBusy(form, false);
       }
@@ -401,7 +455,7 @@
           showFormMessage('resetError', 'Could not send the reset email: ' + error.message);
           return;
         }
-        showFormMessage('resetSuccess', 'If an account exists for this email, a password reset link is on its way.');
+        showFormMessage('resetSuccess', 'If an account exists for that email, a reset link has been sent. Check your inbox (and spam folder).');
         document.getElementById('resetForm').reset();
       } catch (err) {
         showFormMessage('resetError', 'Could not send the reset email: ' + dbErrorMessage(err));
@@ -452,6 +506,13 @@
         closeModal('setPassword');
         await startSignedInSession(data.user);
       } catch (err) {
+        if (err.accessDenied) {
+          // The password was saved, but this account may not open the dashboard.
+          closeModal('setPassword');
+          openModal('login');
+          showFormMessage('loginError', 'Your password was updated. ' + err.message);
+          return;
+        }
         showFormMessage('setPasswordError', 'Unable to update password: ' + dbErrorMessage(err));
       } finally {
         setButtonBusy(form, false);
@@ -2542,74 +2603,91 @@
     }
 
     // ========== USER MANAGEMENT ==========
-    let umRightsEmail = null;
-    let umRightsDraft = null;
+    // Lists the real sign-in accounts (public.app_user). Changes go through
+    // the admin_update_app_user() database function, which enforces the rules:
+    // only a superadmin changes roles or manages admin/superadmin accounts,
+    // an admin manages 'user' accounts only, and nobody changes their own.
+    // People join by registering on the landing page.
+    const UM_ROLE_LABELS = { superadmin: 'Superadmin', admin: 'Admin', user: 'User' };
+    let umAccounts = [];
+    let umNotice = null; // { type: 'error' | 'success', text }
 
-    function renderUserManagement() {
+    function umStatusBadge(account) {
+      if (account.blocked) return '<span class="badge badge-deleted">Blocked</span>';
+      if (account.status === 'Active') return '<span class="badge badge-active">Active</span>';
+      if (account.status === 'Pending') return '<span class="badge" style="background:#fef3c7;color:#92400e;">Pending</span>';
+      return '<span class="badge badge-deleted">Inactive</span>';
+    }
+
+    async function renderUserManagement() {
+      const area = document.getElementById('contentArea');
       if (currentUser.role !== 'superadmin' && currentUser.role !== 'admin') {
-        document.getElementById('contentArea').innerHTML = '<div class="empty-state">Access denied.</div>';
+        area.innerHTML = '<div class="empty-state">Access denied.</div>';
         return;
       }
       const isSuper = currentUser.role === 'superadmin';
-      let list = getUsers();
-      // Admin cannot see superadmin accounts
-      if (!isSuper) list = list.filter(u => u.role !== 'superadmin');
+      area.innerHTML = '<div class="empty-state">Loading accounts…</div>';
 
-      const statusBadge = s => {
-        if (s === 'active') return '<span class="badge badge-active">Active</span>';
-        if (s === 'blocked') return '<span class="badge badge-deleted">Blocked</span>';
-        if (s === 'pending') return '<span class="badge" style="background:#fef3c7;color:#92400e;">Pending</span>';
-        if (s === 'disapproved') return '<span class="badge badge-deleted">Disapproved</span>';
-        return s || '—';
-      };
+      const { data, error } = await getSupabase()
+        .from('app_user')
+        .select('id, email, full_name, role, status, blocked, created_at')
+        .order('created_at');
+      if (error) {
+        area.innerHTML = `<div class="alert alert-error show">Could not load accounts: ${escapeHtml(dbErrorMessage(error))}</div>`;
+        return;
+      }
+      umAccounts = data || [];
+      // Admins don't see superadmin accounts.
+      const list = isSuper ? umAccounts : umAccounts.filter(a => a.role !== 'superadmin');
 
-      let rows = list.length === 0
-        ? '<tr><td colspan="6"><div class="empty-state">No users.</div></td></tr>'
-        : list.map(u => {
-            const isSelf = u.email.toLowerCase() === currentUser.email.toLowerCase();
+      const rows = list.length === 0
+        ? '<tr><td colspan="5"><div class="empty-state">No accounts.</div></td></tr>'
+        : list.map(a => {
+            const isSelf = a.id === currentUser.id;
+            const canManage = !isSelf && (isSuper || a.role === 'user');
+            const label = escapeHtml(a.full_name || a.email || '');
+            let roleCell = `<span class="role-badge role-${escapeHtml(a.role)}" style="font-size:0.75rem;">${escapeHtml(UM_ROLE_LABELS[a.role] || a.role)}</span>`;
+            if (isSuper && !isSelf) {
+              const options = Object.entries(UM_ROLE_LABELS)
+                .map(([code, name]) => `<option value="${code}" ${a.role === code ? 'selected' : ''}>${name}</option>`).join('');
+              roleCell = `<select class="um-role-select" aria-label="Role for ${label}" onchange="umChangeRole('${a.id}', this)">${options}</select>`;
+            }
+
             let actions = '';
-            // Rights: superadmin can edit anyone; admin can edit users only (not admin/superadmin)
-            const canEditRights = isSuper || (u.role === 'user');
-            const canEditUser = isSuper || (u.role === 'user');
-            if (u.status === 'pending' && canEditUser) {
-              actions += `<button class="btn-restore" onclick="umApprove('${u.email}')">Approve</button>`;
-              actions += `<button class="btn-del" onclick="umDisapprove('${u.email}')">Disapprove</button>`;
-            }
-            if (canEditUser && !isSelf) {
-              if (u.status === 'blocked') {
-                actions += `<button class="btn-restore" onclick="umSetStatus('${u.email}','active')">Unblock</button>`;
-              } else if (u.status === 'active') {
-                actions += `<button class="btn-del" onclick="umSetStatus('${u.email}','blocked')">Block</button>`;
+            if (canManage) {
+              if (a.status === 'Pending') {
+                actions += `<button class="btn-restore" onclick="umUpdate('${a.id}', { status: 'Active' })">Approve</button>`;
+              } else if (a.status === 'Inactive') {
+                actions += `<button class="btn-restore" onclick="umUpdate('${a.id}', { status: 'Active' })">Reactivate</button>`;
               }
+              actions += a.blocked
+                ? `<button class="btn-restore" onclick="umUpdate('${a.id}', { blocked: false })">Unblock</button>`
+                : `<button class="btn-del" onclick="umBlock('${a.id}')">Block</button>`;
             }
-            if (canEditRights && u.role === 'user') {
-              actions += `<button class="btn-edit" onclick="openUmRights('${u.email}')">Rights</button>`;
-            }
-            if (canEditUser) {
-              actions += `<button class="btn-edit" onclick="openEditUmUser('${u.email}')">Edit</button>`;
-            }
-            if (!actions) actions = '—';
             return `<tr>
-              <td><strong>${u.firstName} ${u.lastName || ''}</strong></td>
-              <td>${u.email}</td>
-              <td><span class="role-badge role-${u.role}" style="font-size:0.75rem;">${u.role}</span></td>
-              <td>${statusBadge(u.status || 'active')}</td>
-              <td><div class="action-btns">${actions}</div></td>
+              <td><strong>${label}</strong>${isSelf ? ' <span style="color:var(--text-muted);font-size:0.8rem;">(you)</span>' : ''}</td>
+              <td>${escapeHtml(a.email || '')}</td>
+              <td>${roleCell}</td>
+              <td>${umStatusBadge(a)}</td>
+              <td><div class="action-btns">${actions || '—'}</div></td>
             </tr>`;
           }).join('');
 
-      document.getElementById('contentArea').innerHTML = `
+      const notice = umNotice
+        ? `<div class="alert alert-${umNotice.type} show" role="${umNotice.type === 'error' ? 'alert' : 'status'}">${escapeHtml(umNotice.text)}</div>`
+        : '';
+      umNotice = null;
+
+      area.innerHTML = `
         <div class="module-toolbar">
           <h3>User Management</h3>
-          <div class="toolbar-right">
-            <button class="btn btn-primary btn-sm" onclick="openAddUmUser()">+ Add User</button>
-          </div>
         </div>
         <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:16px;">
           ${isSuper
-            ? 'Superadmin: manage all accounts, assign Admin role, and set rights for Users.'
-            : 'Admin: manage Users only. Superadmin accounts are hidden and cannot be modified.'}
+            ? 'Superadmin: change anyone\'s role (Superadmin, Admin or User), approve and block accounts. New people register from the landing page.'
+            : 'Admin: approve and block User accounts. Superadmin accounts are hidden, and only a superadmin can change roles.'}
         </p>
+        ${notice}
         <div class="data-table-wrap">
           <table class="data-table">
             <thead>
@@ -2620,188 +2698,45 @@
         </div>`;
     }
 
-    function openAddUmUser() {
-      const isSuper = currentUser.role === 'superadmin';
-      document.getElementById('umUserTitle').textContent = 'Add User';
-      document.getElementById('umEditEmail').value = '';
-      document.getElementById('umFirst').value = '';
-      document.getElementById('umLast').value = '';
-      document.getElementById('umEmail').value = '';
-      document.getElementById('umEmail').readOnly = false;
-      document.getElementById('umStatus').value = 'active';
-      document.getElementById('umRole').innerHTML = isSuper
-        ? '<option value="user">User</option><option value="admin">Admin</option><option value="superadmin">Superadmin</option>'
-        : '<option value="user">User</option>';
-      document.getElementById('umUserError').classList.remove('show');
-      document.getElementById('umUserModal').classList.add('active');
-      document.body.style.overflow = 'hidden';
-    }
-    function openEditUmUser(email) {
-      const u = findUser(email); if (!u) return;
-      const isSuper = currentUser.role === 'superadmin';
-      if (!isSuper && u.role === 'superadmin') return;
-      if (!isSuper && u.role === 'admin' && u.email.toLowerCase() !== currentUser.email.toLowerCase()) {
-        // Admin can only fully manage users; allow editing other admins only if we want — rule says admin cannot touch superadmin, can assign user rights
+    function umChangeRole(id, select) {
+      const account = umAccounts.find(a => a.id === id);
+      if (!account) return;
+      const role = select.value;
+      const name = account.full_name || account.email;
+      if (!confirm(`Change ${name} from ${UM_ROLE_LABELS[account.role] || account.role} to ${UM_ROLE_LABELS[role] || role}?`)) {
+        select.value = account.role;
+        return;
       }
-      document.getElementById('umUserTitle').textContent = 'Edit User';
-      document.getElementById('umEditEmail').value = u.email;
-      document.getElementById('umFirst').value = u.firstName || '';
-      document.getElementById('umLast').value = u.lastName || '';
-      document.getElementById('umEmail').value = u.email;
-      document.getElementById('umEmail').readOnly = true;
-      document.getElementById('umStatus').value = u.status || 'active';
-      if (isSuper) {
-        document.getElementById('umRole').innerHTML =
-          '<option value="user">User</option><option value="admin">Admin</option><option value="superadmin">Superadmin</option>';
-      } else {
-        // Admin cannot promote to admin/superadmin
-        document.getElementById('umRole').innerHTML = '<option value="user">User</option>';
-        if (u.role !== 'user') {
-          document.getElementById('umRole').innerHTML = `<option value="${u.role}">${u.role}</option>`;
-          document.getElementById('umRole').disabled = true;
-        } else {
-          document.getElementById('umRole').disabled = false;
-        }
-      }
-      document.getElementById('umRole').value = u.role;
-      document.getElementById('umUserError').classList.remove('show');
-      document.getElementById('umUserModal').classList.add('active');
-      document.body.style.overflow = 'hidden';
-    }
-    function closeUmUserModal() {
-      document.getElementById('umUserModal').classList.remove('active');
-      document.getElementById('umRole').disabled = false;
-      document.body.style.overflow = '';
-    }
-    function saveUmUser(ev) {
-      ev.preventDefault();
-      const err = document.getElementById('umUserError'); err.classList.remove('show');
-      const isSuper = currentUser.role === 'superadmin';
-      const editEmail = document.getElementById('umEditEmail').value;
-      const firstName = document.getElementById('umFirst').value.trim();
-      const lastName = document.getElementById('umLast').value.trim();
-      const email = document.getElementById('umEmail').value.trim();
-      const role = document.getElementById('umRole').value;
-      const status = document.getElementById('umStatus').value;
-      if (!firstName || !lastName || !email) {
-        err.textContent = 'All fields required.'; err.classList.add('show'); return;
-      }
-      if (!isSuper && (role === 'admin' || role === 'superadmin') && !editEmail) {
-        err.textContent = 'Admin can only create User accounts.'; err.classList.add('show'); return;
-      }
-      if (editEmail) {
-        const u = findUser(editEmail); if (!u) return;
-        if (!isSuper && u.role === 'superadmin') {
-          err.textContent = 'Cannot modify Superadmin.'; err.classList.add('show'); return;
-        }
-        u.firstName = firstName; u.lastName = lastName; u.status = status;
-        if (isSuper) u.role = role;
-        if (role === 'superadmin' || role === 'admin') u.perms = fullPerms();
-        upsertUser(u);
-      } else {
-        if (findUser(email)) {
-          err.textContent = 'Email already exists.'; err.classList.add('show'); return;
-        }
-        const perms = (role === 'superadmin' || role === 'admin') ? fullPerms() : emptyPerms();
-        upsertUser({ email, firstName, lastName, role, status, perms });
-      }
-      closeUmUserModal();
-      renderUserManagement();
-    }
-    function umApprove(email) {
-      const u = findUser(email); if (!u) return;
-      if (currentUser.role === 'admin' && u.role !== 'user') return;
-      u.status = 'active';
-      if (!u.perms || Object.keys(u.perms).length === 0) u.perms = sampleUserPerms();
-      upsertUser(u); renderUserManagement();
-    }
-    function umDisapprove(email) {
-      const u = findUser(email); if (!u) return;
-      if (currentUser.role === 'admin' && u.role !== 'user') return;
-      u.status = 'disapproved'; upsertUser(u); renderUserManagement();
-    }
-    function umSetStatus(email, status) {
-      const u = findUser(email); if (!u) return;
-      if (currentUser.role === 'admin' && u.role === 'superadmin') return;
-      if (email.toLowerCase() === currentUser.email.toLowerCase()) {
-        alert('You cannot block your own account.'); return;
-      }
-      u.status = status; upsertUser(u); renderUserManagement();
+      umUpdate(id, { role });
     }
 
-    function openUmRights(email) {
-      const u = findUser(email); if (!u || u.role !== 'user') return;
-      if (currentUser.role === 'admin' && u.role === 'superadmin') return;
-      umRightsEmail = email;
-      umRightsDraft = { ...(u.perms || emptyPerms()) };
-      document.getElementById('umRightsTitle').textContent = 'Rights — ' + u.firstName + ' ' + (u.lastName || '');
-      document.getElementById('umRightsSub').textContent = u.email;
-      renderUmRightsForm();
-      document.getElementById('umRightsModal').classList.add('active');
-      document.body.style.overflow = 'hidden';
-    }
-    function closeUmRightsModal() {
-      document.getElementById('umRightsModal').classList.remove('active');
-      document.body.style.overflow = '';
-      umRightsEmail = null; umRightsDraft = null;
-    }
-    function renderUmRightsForm() {
-      const body = document.getElementById('umRightsBody');
-      body.innerHTML = PERM_GROUPS.map(g => {
-        const viewOn = !!umRightsDraft[g.view];
-        const items = g.items.map(k => `
-          <label style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:0.9rem;${viewOn?'':'opacity:0.45;'}">
-            <input type="checkbox" data-perm="${k}" ${umRightsDraft[k]?'checked':''} ${viewOn?'':'disabled'}
-              onchange="umTogglePerm('${k}', this.checked)" />
-            ${ALL_PERMS[k]}
-          </label>`).join('');
-        return `
-          <div style="border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:12px;">
-            <label style="display:flex;align-items:center;gap:10px;font-weight:600;margin-bottom:10px;">
-              <input type="checkbox" data-perm="${g.view}" ${viewOn?'checked':''}
-                onchange="umToggleView('${g.key}', this.checked)" />
-              ${g.label}
-              <button type="button" class="btn btn-secondary btn-sm" style="margin-left:auto;padding:4px 10px;font-size:0.75rem;"
-                onclick="umSelectAllInGroup('${g.key}', true)">All</button>
-              <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 10px;font-size:0.75rem;"
-                onclick="umSelectAllInGroup('${g.key}', false)">None</button>
-            </label>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;padding-left:8px;">
-              ${items}
-            </div>
-          </div>`;
-      }).join('');
-    }
-    function umToggleView(groupKey, on) {
-      const g = PERM_GROUPS.find(x => x.key === groupKey); if (!g) return;
-      umRightsDraft[g.view] = on;
-      if (!on) g.items.forEach(k => umRightsDraft[k] = false);
-      renderUmRightsForm();
-    }
-    function umTogglePerm(key, on) {
-      umRightsDraft[key] = on;
-    }
-    function umSelectAllInGroup(groupKey, on) {
-      const g = PERM_GROUPS.find(x => x.key === groupKey); if (!g) return;
-      umRightsDraft[g.view] = on;
-      g.items.forEach(k => umRightsDraft[k] = on);
-      renderUmRightsForm();
-    }
-    function saveUmRights() {
-      if (!umRightsEmail || !umRightsDraft) return;
-      const u = findUser(umRightsEmail); if (!u) return;
-      u.perms = { ...umRightsDraft };
-      upsertUser(u);
-      closeUmRightsModal();
-      renderUserManagement();
+    function umBlock(id) {
+      const account = umAccounts.find(a => a.id === id);
+      if (!account) return;
+      if (!confirm(`Block ${account.full_name || account.email}? They will not be able to sign in.`)) return;
+      umUpdate(id, { blocked: true });
     }
 
-    document.getElementById('umUserModal').addEventListener('click', e => {
-      if (e.target.id === 'umUserModal') closeUmUserModal();
-    });
-    document.getElementById('umRightsModal').addEventListener('click', e => {
-      if (e.target.id === 'umRightsModal') closeUmRightsModal();
-    });
+    async function umUpdate(id, changes) {
+      const { error } = await getSupabase().rpc('admin_update_app_user', {
+        p_target_user_id: id,
+        p_role: changes.role ?? null,
+        p_status: changes.status ?? null,
+        p_blocked: changes.blocked ?? null
+      });
+      if (error) {
+        const missing = error.code === 'PGRST202' || /admin_update_app_user/.test(error.message || '');
+        umNotice = {
+          type: 'error',
+          text: missing
+            ? 'Account changes need the 20261209120000_app_user_role_management.sql migration applied to Supabase.'
+            : 'Could not update the account: ' + (error.message || dbErrorMessage(error))
+        };
+      } else {
+        umNotice = { type: 'success', text: 'Account updated.' };
+      }
+      renderUserManagement();
+    }
 
     // ========== SUPABASE CONNECTION SETTINGS ==========
     const SUPABASE_CONFIG_KEY = 'hope_shop_supabase_config_v1';
