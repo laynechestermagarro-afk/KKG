@@ -134,16 +134,16 @@ export default function SetPasswordPage() {
       eyebrow="Secure your account"
       title="Choose a new password"
       description={isSupabaseConfigured ? "Create a strong password to restore access to your Hope, Inc. workspace." : "This preview cannot change an account password. Connect Supabase to enable secure password recovery."}
-      footer={<p className="text-center text-[11px] text-slate-500">Need a new link? <Link href="/forgot-password" className="font-bold text-[#0f766e] hover:text-[#115e59]">Request password reset</Link> <span className="mx-1.5 text-slate-300">·</span> <Link href="/login" className="font-bold text-[#0f766e] hover:text-[#115e59]">Sign in</Link></p>}
+      footer={<p className="text-center text-[12px] text-slate-400">Need a new link? <Link href="/forgot-password" className="font-bold text-cyan-400 hover:text-cyan-300">Request password reset</Link> <span className="mx-1.5 text-slate-600">·</span> <Link href="/login" className="font-bold text-cyan-400 hover:text-cyan-300">Sign in</Link></p>}
     >
       {sessionState === "checking" ? (
-        <p role="status" className="text-center text-[12px] text-slate-500">Verifying your recovery session...</p>
+        <p role="status" className="text-center text-[12px] text-slate-400">Verifying your recovery session...</p>
       ) : (
         <form onSubmit={submit} className="space-y-4" aria-busy={isSubmitting}>
-          {error && <div role="alert" className="flex items-start gap-2.5 rounded-[11px] border border-rose-100 bg-rose-50 px-3.5 py-3 text-[10px] leading-5 text-rose-800"><span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-100 font-bold">!</span>{error}</div>}
+          {error && <div role="alert" className="flex items-start gap-2.5 rounded-[11px] border border-rose-400/30 bg-rose-500/10 px-3.5 py-3 text-[11px] leading-5 text-rose-200"><span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-500/25 font-bold">!</span>{error}</div>}
           <AuthField name="password" label="New password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" minLength={8} hint="Use at least 8 characters." trailing={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)}/>}/>
           <AuthField name="confirm" label="Confirm new password" type={showConfirmation ? "text" : "password"} autoComplete="new-password" placeholder="Re-enter your new password" minLength={8} trailing={<PasswordToggle visible={showConfirmation} onToggle={() => setShowConfirmation((visible) => !visible)}/>}/>
-          <button type="submit" disabled={isSubmitting || sessionState !== "ready"} className="group flex h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#2563eb] text-[12px] font-bold text-white shadow-[0_8px_18px_rgba(37,99,235,.2)] transition hover:bg-[#1d4ed8] hover:shadow-[0_10px_22px_rgba(37,99,235,.25)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-70">{isSubmitting ? "Updating password..." : "Update password"}{!isSubmitting && <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>}</button>
+          <button type="submit" disabled={isSubmitting || sessionState !== "ready"} className="group flex h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#06b6d4] text-[13px] font-bold text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-400/30 disabled:cursor-not-allowed disabled:opacity-60">{isSubmitting ? "Updating password..." : "Update password"}{!isSubmitting && <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>}</button>
         </form>
       )}
     </AuthFrame>

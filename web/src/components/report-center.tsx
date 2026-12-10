@@ -132,7 +132,7 @@ export function ReportCenter({ role, grantedRights = [] }: { role: Role; granted
     <main className="mx-auto max-w-[1500px] space-y-6 p-5 md:p-8">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <p className="text-xs font-semibold text-blue-700">Insights / Reporting</p>
+          <p className="text-xs font-semibold text-sky-700">Insights / Reporting</p>
           <h1 className="mt-2 text-3xl font-bold text-slate-950">{auditView ? "Audit log" : "Reports"}</h1>
           <p className="mt-1 text-sm text-slate-500">{auditView ? "Review recorded account and business changes." : "Run live business reports and print or save the results as PDF."}</p>
         </div>
@@ -204,7 +204,7 @@ export function ReportCenter({ role, grantedRights = [] }: { role: Role; granted
           <section className="report-print-area overflow-hidden rounded-xl border bg-white">
             <header className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-teal-700">HOPE, Inc. · Report</p>
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-sky-700">HOPE, Inc. · Report</p>
                 <h2 className="mt-0.5 text-lg font-bold text-slate-900">{report.name}</h2>
                 <p className="text-xs text-slate-500">
                   {report.filters === "top" ? `${from} through ${to} · Top ${topN}` : report.filters === "employee" ? employee : "Current records"}
