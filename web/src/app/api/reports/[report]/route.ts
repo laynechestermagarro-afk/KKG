@@ -11,7 +11,7 @@ const reportRights: Record<string, string> = {
 
 export async function GET(request: Request, { params }: { params: Promise<{ report: string }> }) {
   const auth = await requireAppUser();
-  if ("response" in auth) return auth.response;
+  if ("response" in auth && auth.response) return auth.response;
   const { report } = await params;
   if (!reportRights[report] || !await hasAnyRight(auth, [reportRights[report]])) {
     return NextResponse.json({ error: "You do not have permission to view this report." }, { status: 403 });
@@ -19,7 +19,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ repo
   const url = new URL(request.url);
   const from = url.searchParams.get("from") ?? "1900-01-01";
   const to = url.searchParams.get("to") ?? "2999-12-31";
-  const topN = Math.max(1, Math.min(100, Number(url.searchParams.get("topN")) || 10));
+  const rawTopN = url.searchParams.get("topN");
+  const parsedTopN = rawTopN === null || rawTopN === "" ? 10 : Number(rawTopN);
   const employee = url.searchParams.get("employee") ?? "";
   const db = auth.admin;
   let rows: any[] = [];
@@ -53,10 +54,34 @@ export async function GET(request: Request, { params }: { params: Promise<{ repo
     if (!isValidIsoDate(from) || !isValidIsoDate(to) || from > to) {
       return NextResponse.json({ error: "Enter a valid report date range." }, { status: 400 });
     }
-    const { data, error } = await db.rpc(topFunctions[report], { p_from: from, p_to: to, p_limit: topN });
+    if (!Number.isInteger(parsedTopN) || parsedTopN < 1 || parsedTopN > 100) {
+      return NextResponse.json({ error: "Top N must be a whole number between 1 and 100." }, { status: 400 });
+    }
+    const { data, error } = await db.rpc(topFunctions[report], { p_from: from, p_to: to, p_limit: parsedTopN });
     if (error) return NextResponse.json({ error: "Could not load sales report." }, { status: 500 });
     rows = data ?? [];
-    if (report === "top-customers") rows = rows.map((row: any) => ({ ...row, count: row.transactions }));
+    if (report === "top-customers") {
+      rows = rows.map((row: any) => ({
+        code: row.code,
+        name: row.name,
+        total: Number(row.total) || 0,
+        transactions: Number(row.transactions) || 0,
+        count: Number(row.transactions) || 0,
+      }));
+      const totalSales = Math.round((rows.reduce((sum: number, item: any) => sum + item.total, 0) + Number.EPSILON) * 100) / 100;
+      const totalTransactions = rows.reduce((sum: number, item: any) => sum + item.transactions, 0);
+      return NextResponse.json({
+        rows,
+        summary: {
+          customerCount: rows.length,
+          totalSales,
+          totalTransactions,
+          from,
+          to,
+          topN: parsedTopN,
+        },
+      });
+    }
     if (report === "top-products") rows = rows.map((row: any) => ({ ...row, quantity: Number(row.quantity) }));
     if (report === "top-sales") rows = rows.map((row: any) => ({ ...row, customer: { cust_name: row.customer_name } }));
   }
