@@ -246,7 +246,7 @@ otp_expiry = 3600
 
 # Uncomment to customize email template
 [auth.email.template.confirmation]
-subject = "Confirm your KKG Computer Shop email"
+subject = "Confirm your Hope Technologies ERP email"
 content_path = "./supabase/templates/confirmation.html"
 
 # [auth.email.template.invite]

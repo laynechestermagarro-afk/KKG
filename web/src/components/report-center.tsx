@@ -2,7 +2,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { KkgLogoMark } from "@/components/kkg-logo";
 
 type Role = "Superadmin" | "Admin" | "User";
 type ReportKey = "top-customers" | "product-master" | "top-products" | "active-employees" | "all-employees" | "job-history" | "top-sales";
@@ -10,13 +9,13 @@ type Report = { key: ReportKey; name: string; question: string; right: string; f
 type TopCustomerSummary = { customerCount: number; totalSales: number; totalTransactions: number; from: string; to: string; topN: number };
 
 const reports: Report[] = [
-  { key: "product-master", name: "PC Parts & Catalog Master List", question: "What active PC hardware, peripherals, and prices are in our shop catalog?", right: "view_product_master_list", filters: "none", columns: ["SKU / Code", "Hardware Description", "Unit", "Current price"] },
-  { key: "active-employees", name: "Active Shop Staff", question: "Who is currently employed at KKG Computer Shop and in which role?", right: "view_active_employees", filters: "none", columns: ["Employee no.", "Staff member", "Hire date", "Department", "Job title"] },
-  { key: "all-employees", name: "All Shop Staff", question: "What is the complete active and separated staff roster?", right: "view_all_employees", filters: "none", columns: ["Employee no.", "Staff member", "Hire date", "Separation date", "Employment"] },
-  { key: "job-history", name: "Staff Job History", question: "How has a staff member's role and salary changed over time?", right: "view_employee_job_history", filters: "employee", columns: ["Effective date", "Job title", "Department", "Salary"] },
-  { key: "top-customers", name: "Top Shop Customers", question: "Which buyers spend the most at KKG Computer Shop within the selected dates?", right: "view_top_customers", filters: "top", columns: ["Rank", "Customer No.", "Customer", "Sales Total", "Orders"] },
-  { key: "top-products", name: "Top Selling PC Parts", question: "Which hardware products generate the highest sales volume?", right: "view_top_products", filters: "top", columns: ["Rank", "Hardware / Product", "Quantity sold", "Sales amount"] },
-  { key: "top-sales", name: "Top POS Orders", question: "Which individual counter or PC build orders are the largest?", right: "view_top_sales", filters: "top", columns: ["Rank", "Order No.", "Sale date", "Customer", "Total"] },
+  { key: "product-master", name: "Product Master List", question: "What active products and prices are in our catalog?", right: "view_product_master_list", filters: "none", columns: ["Product code", "Description", "Unit", "Current price"] },
+  { key: "active-employees", name: "Active Employees", question: "Who is currently employed and in which role?", right: "view_active_employees", filters: "none", columns: ["Employee no.", "Employee", "Hire date", "Department", "Job title"] },
+  { key: "all-employees", name: "All Employees", question: "What is the complete active and separated employee roster?", right: "view_all_employees", filters: "none", columns: ["Employee no.", "Employee", "Hire date", "Separation date", "Employment"] },
+  { key: "job-history", name: "Employee Job History", question: "How has an employee's role and salary changed over time?", right: "view_employee_job_history", filters: "employee", columns: ["Effective date", "Job title", "Department", "Salary"] },
+  { key: "top-customers", name: "Top Customers", question: "Who buys the most within the selected date range?", right: "view_top_customers", filters: "top", columns: ["Rank", "Customer No.", "Customer", "Sales Total", "Transactions"] },
+  { key: "top-products", name: "Top Products", question: "Which products generate the highest sales volume?", right: "view_top_products", filters: "top", columns: ["Rank", "Product", "Quantity sold", "Sales amount"] },
+  { key: "top-sales", name: "Top Sales", question: "Which individual sales transactions are the largest?", right: "view_top_sales", filters: "top", columns: ["Rank", "Transaction", "Sale date", "Customer", "Total"] },
 ];
 
 const input = "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100";
@@ -133,9 +132,9 @@ export function ReportCenter({ role, grantedRights = [] }: { role: Role; granted
     <main className="mx-auto max-w-[1500px] space-y-6 p-5 md:p-8">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <p className="text-xs font-semibold text-sky-700">KKG Computer Shop / Analytics</p>
-          <h1 className="mt-2 text-3xl font-bold text-slate-950">{auditView ? "Shop Audit Log" : "Shop Reports"}</h1>
-          <p className="mt-1 text-sm text-slate-500">{auditView ? "Review recorded staff account and store database changes." : "Run live KKG Computer Shop reports and print or save as PDF."}</p>
+          <p className="text-xs font-semibold text-sky-700">Insights / Reporting</p>
+          <h1 className="mt-2 text-3xl font-bold text-slate-950">{auditView ? "Audit log" : "Reports"}</h1>
+          <p className="mt-1 text-sm text-slate-500">{auditView ? "Review recorded account and business changes." : "Run live business reports and print or save the results as PDF."}</p>
         </div>
         {role === "Superadmin" && (
           <button className="h-10 rounded-lg border px-4 text-sm font-semibold" onClick={() => { setAuditView(!auditView); setError(""); }}>
@@ -204,15 +203,12 @@ export function ReportCenter({ role, grantedRights = [] }: { role: Role; granted
 
           <section className="report-print-area overflow-hidden rounded-xl border bg-white">
             <header className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
-              <div className="flex items-center gap-3.5">
-                <KkgLogoMark size="sm" />
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-sky-700">KKG Computer Shop · Report</p>
-                  <h2 className="mt-0.5 text-lg font-bold text-slate-900">{report.name}</h2>
-                  <p className="text-xs text-slate-500">
-                    {report.filters === "top" ? `${from} through ${to} · Top ${topN}` : report.filters === "employee" ? employee : "Current records"}
-                  </p>
-                </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-sky-700">HOPE, Inc. · Report</p>
+                <h2 className="mt-0.5 text-lg font-bold text-slate-900">{report.name}</h2>
+                <p className="text-xs text-slate-500">
+                  {report.filters === "top" ? `${from} through ${to} · Top ${topN}` : report.filters === "employee" ? employee : "Current records"}
+                </p>
               </div>
               <div className="flex gap-2 print:hidden">
                 <button disabled={!hasRun || !allowed} onClick={() => window.print()} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Print</button>

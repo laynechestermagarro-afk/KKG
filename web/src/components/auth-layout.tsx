@@ -3,7 +3,6 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
-import { KkgLogo, KkgLogoMark } from "@/components/kkg-logo";
 
 const LoginHeroScene = dynamic(() => import("./login-hero-scene"), {
   ssr: false,
@@ -33,10 +32,11 @@ export function AuthFrame({ eyebrow, title, description, children, footer, varia
         <div className="login-aurora login-aurora-one" aria-hidden="true" />
         <div className="login-aurora login-aurora-two" aria-hidden="true" />
         <header className="login-nav">
-          <Link href="/login" className="login-brand" aria-label="KKG Computer Shop home">
-            <KkgLogo size="sm" tone="dark" subtitle="Computer Shop" />
+          <Link href="/login" className="login-brand" aria-label="Hope Technologies home">
+            <span className="login-brand-mark" aria-hidden="true">H</span>
+            <span><strong>Hope Technologies</strong><small>Technology workspace</small></span>
           </Link>
-          <div className="login-nav-caption">PC Hardware · POS · Inventory · Staff</div>
+          <div className="login-nav-caption">Technology · Operations · Finance</div>
           <nav aria-label="Account navigation" className="login-nav-actions">
             <a className="login-nav-signin" href="#sign-in-form">Sign in <span aria-hidden="true">↗</span></a>
           </nav>
@@ -51,10 +51,10 @@ export function AuthFrame({ eyebrow, title, description, children, footer, varia
               <p>{description}</p>
             </div>
             <div className="login-hero-actions">
-              <a className="login-primary-action" href="#sign-in-form">Open KKG Shop System <span aria-hidden="true">›</span></a>
+              <a className="login-primary-action" href="#sign-in-form">Sign in to your workspace <span aria-hidden="true">›</span></a>
             </div>
-            <div className="login-proof-row" aria-label="Shop capabilities">
-              <span>PC Catalog</span><i aria-hidden="true" /><span>POS &amp; Billing</span><i aria-hidden="true" /><span>Technicians</span><i aria-hidden="true" /><span>Shop Analytics</span>
+            <div className="login-proof-row" aria-label="Workspace capabilities">
+              <span>Operations</span><i aria-hidden="true" /><span>Finance</span><i aria-hidden="true" /><span>People</span><i aria-hidden="true" /><span>Reporting</span>
             </div>
           </div>
           <div className="login-hero-bottom-glow" aria-hidden="true" />
@@ -62,21 +62,21 @@ export function AuthFrame({ eyebrow, title, description, children, footer, varia
 
         <section id="sign-in-form" tabIndex={-1} className="login-form-section" aria-labelledby="login-panel-title">
           <div className="login-form-intro">
-            <div className="login-form-kicker">KKG Store Portal</div>
+            <div className="login-form-kicker">Secure workspace access</div>
             <h2 id="login-panel-title">Welcome back.</h2>
-            <p>Sign in with your approved KKG Computer Shop account to manage inventory, builds, and sales.</p>
-            <div className="login-form-security"><span aria-hidden="true">✓</span> Role-based access for cashiers, technicians &amp; admins</div>
+            <p>Sign in with your approved Hope Technologies account to continue to your workspace.</p>
+            <div className="login-form-security"><span aria-hidden="true">✓</span> Role-based access for your team</div>
           </div>
           <div className="login-panel">
             <div className="login-panel-heading">
-              <div><p>Staff sign in</p><h2>Sign in to KKG Computer Shop</h2></div>
-              <KkgLogoMark size="sm" />
+              <div><p>Account sign in</p><h2>Sign in to your workspace</h2></div>
+              <span aria-hidden="true" className="login-panel-mark">H</span>
             </div>
             {children}
             {footer && <div className="login-panel-footer">{footer}</div>}
           </div>
         </section>
-        <footer className="login-site-footer"><span>KKG COMPUTER SHOP</span><span>PC Hardware &amp; Retail Operations</span></footer>
+        <footer className="login-site-footer"><span>HOPE TECHNOLOGIES</span><span>Technology workspace</span></footer>
       </main>
     );
   }
@@ -91,28 +91,32 @@ export function AuthFrame({ eyebrow, title, description, children, footer, varia
           <div aria-hidden="true" className="pointer-events-none absolute -right-20 top-[24%] h-[20rem] w-[20rem] rounded-full border border-cyan-300/15"/>
           <div aria-hidden="true" className="pointer-events-none absolute bottom-[-12rem] left-[-8rem] h-[30rem] w-[30rem] rounded-full bg-sky-500/20 blur-3xl"/>
 
-          <div className="relative">
-            <KkgLogo size="md" tone="dark" subtitle="Computer Shop" />
+          <div className="relative flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-[13px] bg-gradient-to-br from-[#38bdf8] via-[#2563eb] to-[#0f766e] text-[19px] font-black text-white shadow-[0_9px_24px_rgba(37,99,235,.35)]">H</span>
+            <span>
+              <span className="block text-[14px] font-bold tracking-tight text-white">Hope Technologies ERP</span>
+              <span className="mt-0.5 block text-[9px] font-semibold uppercase tracking-[.2em] text-sky-300/80">Technology platform</span>
+            </span>
           </div>
 
           <div className="relative my-auto max-w-[440px] py-10">
             <div className="inline-flex items-center gap-2 rounded-full border border-sky-400/25 bg-sky-400/10 px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[.16em] text-sky-200">
               <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_#22d3ee]"/>
-              Hardware · Custom Builds · POS
+              People · Process · Performance
             </div>
             <h2 className="mt-6 text-[clamp(2.35rem,3.6vw,3.9rem)] font-bold leading-[1.06] tracking-[-.045em]">
-              Powering every<br/>
-              <span className="bg-gradient-to-r from-sky-300 via-cyan-200 to-teal-200 bg-clip-text text-transparent">PC build &amp; sale.</span>
+              A clearer way<br/>
+              to <span className="bg-gradient-to-r from-sky-300 via-cyan-200 to-teal-200 bg-clip-text text-transparent">work together.</span>
             </h2>
             <p className="mt-4 max-w-[380px] text-[13.5px] leading-6 text-slate-300/85">
-              Run KKG Computer Shop from one fast control center — track parts, pricing, customer builds, counter sales, and shop staff.
+              Bring your team, operations, and business data into one thoughtful workspace.
             </p>
 
             <div className="mt-9 space-y-3">
               {[
-                ["01", "PC Parts & Price Catalog", "CPUs, GPUs, laptops, peripherals, and date-effective pricing."],
-                ["02", "Fast POS & Customer Billing", "Itemized builds, invoices, cash/card receipts, and balances."],
-                ["03", "Staff & Shop Analytics", "Role-based controls for cashiers, technicians, and managers."],
+                ["01", "One connected workspace", "Your essential business tools, in one place."],
+                ["02", "Access with purpose", "Role-based access for every team member."],
+                ["03", "Built for clarity", "A calm, consistent experience for daily work."],
               ].map(([number, heading, detail]) => (
                 <div key={number} className="flex items-center gap-3.5 rounded-[14px] border border-white/[0.08] bg-white/[0.04] p-3.5 backdrop-blur-sm">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-sky-500/15 font-mono text-[11px] font-bold text-cyan-300 ring-1 ring-sky-400/25">
@@ -128,14 +132,18 @@ export function AuthFrame({ eyebrow, title, description, children, footer, varia
           </div>
 
           <div className="relative flex items-center justify-between border-t border-white/[0.09] pt-4 text-[10px] font-medium tracking-[.12em] text-slate-400">
-            <span>KKG COMPUTER SHOP</span>
-            <span>STORE OPERATIONS PORTAL</span>
+            <span>HOPE TECHNOLOGIES · INTERNAL ACCESS</span>
+            <span>TECHNOLOGY WORKSPACE</span>
           </div>
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col items-center px-5 py-6 sm:px-10 sm:py-9 lg:px-12 lg:py-10 xl:px-16">
-          <div className="flex w-full max-w-[430px] items-center lg:hidden">
-            <KkgLogo size="sm" tone="light" subtitle="Computer Shop" />
+          <div className="flex w-full max-w-[430px] items-center gap-2.5 lg:hidden">
+            <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-gradient-to-br from-[#38bdf8] via-[#2563eb] to-[#0f766e] text-[15px] font-black text-white shadow-[0_6px_14px_rgba(37,99,235,.22)]">H</span>
+            <span>
+              <span className="block text-[12px] font-bold text-slate-900">Hope Technologies ERP</span>
+              <span className="block text-[8px] font-semibold uppercase tracking-[.16em] text-slate-400">Technology platform</span>
+            </span>
           </div>
 
           <div className="my-auto w-full max-w-[430px] py-8 sm:py-10">
@@ -149,7 +157,7 @@ export function AuthFrame({ eyebrow, title, description, children, footer, varia
           </div>
 
           <div className="w-full max-w-[430px] text-center text-[10px] text-slate-400">
-            KKG Computer Shop <span className="mx-1.5 text-slate-300">·</span> PC Hardware &amp; Retail Management
+            Hope Technologies ERP <span className="mx-1.5 text-slate-300">·</span> Internal access portal
           </div>
         </section>
       </section>

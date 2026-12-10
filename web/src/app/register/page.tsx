@@ -88,9 +88,9 @@ export default function RegisterPage() {
 
   return (
     <AuthFrame
-      eyebrow={registeredEmail ? "Confirm your email" : "Request shop access"}
-      title={registeredEmail ? "Check your inbox" : "Create your KKG account"}
-      description={registeredEmail ? "Confirm your email address so your KKG Computer Shop access request can be reviewed." : "Set up your profile to join the KKG Computer Shop management portal."}
+      eyebrow={registeredEmail ? "Confirm your email" : "Request workspace access"}
+      title={registeredEmail ? "Check your inbox" : "Create your account"}
+      description={registeredEmail ? "Confirm your email address so your Hope, Inc. access request can be reviewed." : "Set up your profile to request access to the Hope, Inc. workspace."}
       footer={<p className="text-center text-[12px] text-slate-500">Already have an account? <Link href="/login" className="font-bold text-sky-700 hover:text-sky-800">Sign in</Link></p>}
     >
       {registeredEmail ? (
@@ -140,7 +140,7 @@ export default function RegisterPage() {
           <AuthDivider label="or register with email" />
           <form onSubmit={submit} className="space-y-3.5" aria-busy={isSubmitting}>
             <AuthField name="name" label="Full name" type="text" autoComplete="name" placeholder="Your first and last name"/>
-            <AuthField name="email" label="Email address" type="email" autoComplete="email" placeholder="you@kkgcomputershop.com"/>
+            <AuthField name="email" label="Work email" type="email" autoComplete="email" placeholder="you@company.com"/>
             <AuthField name="password" label="Create password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" minLength={8} hint="Use at least 8 characters." trailing={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)}/>}/>
             <AuthField name="confirm" label="Confirm password" type={showConfirmation ? "text" : "password"} autoComplete="new-password" placeholder="Re-enter your password" minLength={8} trailing={<PasswordToggle visible={showConfirmation} onToggle={() => setShowConfirmation((visible) => !visible)}/>}/>
             <div className="flex items-start gap-2.5 rounded-[10px] border border-blue-100 bg-blue-50/70 px-3.5 py-3"><span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[10px] font-bold text-blue-700">i</span><p className="text-[11px] leading-4 text-blue-900/75">New registrations require email confirmation and administrator approval before access is enabled.</p></div>

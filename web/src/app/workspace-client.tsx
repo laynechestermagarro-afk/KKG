@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { HROrganizationScreens } from "@/components/hr-organization-screens";
-import { KkgLogo, KkgLogoMark } from "@/components/kkg-logo";
 import { calculateSaleTotal, getPriceEntryAsOf } from "@/lib/sales-pricing";
 import { calculateBalance, calculateDueDate, getBalanceStatus } from "@/lib/payment-balances";
 import { ReportCenter } from "@/components/report-center";
@@ -149,15 +148,15 @@ type DeleteConfirmation =
 
 
 const navItems: { label: ModuleName; displayLabel: string; description: string; icon: string }[] = [
-  { label: "Dashboard", displayLabel: "Shop Overview", description: "Live hardware, sales & store metrics", icon: "grid" },
-  { label: "Customers", displayLabel: "Customers", description: "Walk-in buyers, gamers & corporate accounts", icon: "users" },
-  { label: "Products", displayLabel: "PC Parts & Catalog", description: "CPUs, GPUs, laptops, peripherals & pricing", icon: "cpu" },
-  { label: "Sales", displayLabel: "POS & Sales", description: "Counter sales, PC builds & invoices", icon: "cart" },
-  { label: "Payments", displayLabel: "Payments & Balances", description: "Cash, card receipts & open balances", icon: "wallet" },
-  { label: "Human Resources", displayLabel: "Shop Staff & HR", description: "Technicians, cashiers, roles & history", icon: "briefcase" },
-  { label: "Reports", displayLabel: "Shop Reports", description: "Top parts, top buyers & audit logs", icon: "chart" },
-  { label: "User Management", displayLabel: "Staff Accounts", description: "Account approvals & module permissions", icon: "shield" },
-  { label: "System Settings", displayLabel: "Shop Settings", description: "KKG Computer Shop profile & system info", icon: "settings" },
+  { label: "Dashboard", displayLabel: "Dashboard", description: "Live operations, sales & account metrics", icon: "grid" },
+  { label: "Customers", displayLabel: "Customers", description: "Customer directory, accounts & payment terms", icon: "users" },
+  { label: "Products", displayLabel: "Products", description: "Product catalog & effective-date pricing", icon: "box" },
+  { label: "Human Resources", displayLabel: "Human Resources", description: "Departments, jobs, employees & history", icon: "briefcase" },
+  { label: "Sales", displayLabel: "Sales", description: "Itemized transactions & sales orders", icon: "cart" },
+  { label: "Payments", displayLabel: "Payments", description: "Payment receipts & customer balances", icon: "wallet" },
+  { label: "Reports", displayLabel: "Reports", description: "Business analytics, PDF exports & audit logs", icon: "chart" },
+  { label: "User Management", displayLabel: "User Management", description: "Account approvals & module permissions", icon: "shield" },
+  { label: "System Settings", displayLabel: "System Settings", description: "Organization profile & system configuration", icon: "settings" },
 ];
 
 function Icon({ name, size = 18 }: { name: string; size?: number }) {
@@ -769,26 +768,26 @@ export default function WorkspaceClient({
     {
       label: "Active Customers",
       value: String(activeCustomersCount),
-      detail: `${customers.length} total client accounts`,
+      detail: `${customers.length} total customer accounts`,
       icon: "users",
       color: "bg-sky-50 text-sky-600 ring-1 ring-sky-100",
     },
     {
-      label: "PC Parts & SKUs",
+      label: "Active Products",
       value: String(activeProductsList.length),
-      detail: unpricedActiveProducts > 0 ? `${unpricedActiveProducts} needing retail price` : "All active hardware priced",
-      icon: "cpu",
+      detail: unpricedActiveProducts > 0 ? `${unpricedActiveProducts} needing an effective price` : "All active products priced",
+      icon: "box",
       color: "bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100",
     },
     {
-      label: "POS Sales Orders",
+      label: "Sales Orders",
       value: String(activeSalesList.length),
-      detail: openSalesCount > 0 ? `${openSalesCount} with balance due` : "All counter orders settled",
+      detail: openSalesCount > 0 ? `${openSalesCount} with balance due` : "All orders settled",
       icon: "cart",
       color: "bg-amber-50 text-amber-600 ring-1 ring-amber-100",
     },
     {
-      label: "Shop Revenue",
+      label: "Total Revenue",
       value: formatMoneyCompact(totalSalesRevenue),
       detail: `${formatMoneyCompact(totalCollectedRevenue)} collected`,
       icon: "chart",
@@ -810,7 +809,7 @@ export default function WorkspaceClient({
         ? sale.lineItems.length > 1
           ? `${firstItem} +${sale.lineItems.length - 1} more`
           : firstItem
-        : `${sale.lineItems.length || 0} hardware items`;
+        : `${sale.lineItems.length || 0} line items`;
       return {
         code: sale.code,
         customer: sale.customerName,
@@ -823,7 +822,7 @@ export default function WorkspaceClient({
 
   const shopAlerts = [
     ...(unpricedActiveProducts > 0
-      ? [`${unpricedActiveProducts} active PC hardware item${unpricedActiveProducts === 1 ? "" : "s"} missing a retail price.`]
+      ? [`${unpricedActiveProducts} active product${unpricedActiveProducts === 1 ? "" : "s"} missing a current price.`]
       : []),
     ...(openSalesCount > 0
       ? [`${openSalesCount} open order${openSalesCount === 1 ? "" : "s"} totaling ${formatMoneyCompact(totalOutstandingRevenue)} remaining due.`]
@@ -843,17 +842,19 @@ export default function WorkspaceClient({
           <div aria-hidden="true" className="pointer-events-none absolute bottom-[-5rem] left-[32%] h-52 w-52 rounded-full bg-cyan-400/15 blur-3xl" />
           <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-4">
-              <KkgLogoMark size="lg" className="hidden sm:inline-flex" />
+              <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-[15px] bg-gradient-to-br from-[#38bdf8] via-[#2563eb] to-[#0f766e] text-[24px] font-black text-white shadow-[0_10px_28px_rgba(37,99,235,0.38)] ring-1 ring-white/20 sm:inline-flex">
+                H
+              </span>
               <div>
                 <div className="inline-flex items-center gap-2 rounded-full border border-sky-400/25 bg-sky-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-                  KKG Computer Shop · Live Store
+                  Hope Technologies ERP · Live Workspace
                 </div>
                 <h1 className="mt-2.5 text-[26px] font-bold tracking-tight text-white md:text-[30px]">
-                  Welcome back, {currentUser.name || "Team"}
+                  Welcome back, {currentUser.name || "User"}
                 </h1>
                 <p className="mt-1.5 max-w-[600px] text-[13px] text-slate-300">
-                  Manage PC hardware inventory, custom builds, counter sales, customer balances, and shop operations from one place.
+                  A clear view of your customers, catalog, sales transactions, balances, and operations in real time.
                 </p>
               </div>
             </div>
@@ -868,7 +869,7 @@ export default function WorkspaceClient({
                   className="inline-flex h-11 items-center gap-2 rounded-[11px] bg-sky-500 px-4 text-[12px] font-bold text-white shadow-[0_8px_22px_rgba(14,165,233,0.35)] transition hover:bg-sky-400"
                 >
                   <Icon name="cart" size={15} />
-                  New POS Sale
+                  New Sale
                 </button>
               )}
               {allowedModules.includes("Products") && canRight("add_product") && (
@@ -882,8 +883,8 @@ export default function WorkspaceClient({
                   }}
                   className="inline-flex h-11 items-center gap-2 rounded-[11px] border border-white/20 bg-white/10 px-4 text-[12px] font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
                 >
-                  <Icon name="cpu" size={15} />
-                  Add PC Part
+                  <Icon name="box" size={15} />
+                  Add Product
                 </button>
               )}
               {allowedModules.includes("Reports") && (
@@ -893,7 +894,7 @@ export default function WorkspaceClient({
                   className="inline-flex h-11 items-center gap-2 rounded-[11px] border border-white/15 bg-slate-900/40 px-4 text-[12px] font-semibold text-sky-100 transition hover:bg-slate-900/70"
                 >
                   <Icon name="chart" size={15} />
-                  Shop Reports
+                  View Reports
                 </button>
               )}
             </div>
@@ -902,8 +903,8 @@ export default function WorkspaceClient({
 
         <section aria-labelledby="dashboard-kpi-heading">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 id="dashboard-kpi-heading" className="text-[14px] font-bold text-slate-800">Store Performance</h2>
-            <span className="text-[11px] font-medium text-slate-500">Live from KKG database</span>
+            <h2 id="dashboard-kpi-heading" className="text-[14px] font-bold text-slate-800">Key Indicators</h2>
+            <span className="text-[11px] font-medium text-slate-500">Live workspace totals</span>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {kpis.map((item) => (
@@ -925,8 +926,8 @@ export default function WorkspaceClient({
           <article className="overflow-hidden rounded-[16px] border border-slate-200 bg-white">
             <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
               <div>
-                <h2 className="text-[15px] font-bold text-slate-900">Recent Counter &amp; Build Orders</h2>
-                <p className="mt-0.5 text-[12px] text-slate-500">Latest hardware sales recorded in KKG Computer Shop.</p>
+                <h2 className="text-[15px] font-bold text-slate-900">Recent Orders</h2>
+                <p className="mt-0.5 text-[12px] text-slate-500">The latest transactions across your workspace.</p>
               </div>
               {allowedModules.includes("Sales") && (
                 <button type="button" onClick={() => selectModule("Sales")} className="inline-flex h-9 items-center gap-1 rounded-[9px] px-3 text-[12px] font-bold text-sky-700 transition hover:bg-sky-50">
@@ -941,7 +942,7 @@ export default function WorkspaceClient({
                     <tr className="h-10 bg-slate-50 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">
                       <th className="px-5">Order</th>
                       <th className="px-3">Customer</th>
-                      <th className="px-3">Hardware / Items</th>
+                      <th className="px-3">Items</th>
                       <th className="px-3 text-right">Total</th>
                       <th className="px-3">Payment</th>
                       <th className="px-5">Date</th>
@@ -981,8 +982,8 @@ export default function WorkspaceClient({
                 <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-sky-50 text-sky-600">
                   <Icon name="cart" size={20} />
                 </span>
-                <p className="mt-3 text-[13px] font-bold text-slate-800">No shop orders yet</p>
-                <p className="mt-1 text-[12px] text-slate-500">Create your first PC hardware sale to see live order activity here.</p>
+                <p className="mt-3 text-[13px] font-bold text-slate-800">No sales recorded yet</p>
+                <p className="mt-1 text-[12px] text-slate-500">Create your first sale to see live order activity here.</p>
                 {allowedModules.includes("Sales") && canRight("add_sale") && (
                   <button
                     type="button"
@@ -1001,15 +1002,15 @@ export default function WorkspaceClient({
 
           <div className="space-y-4">
             <aside className="rounded-[16px] border border-slate-200 bg-white p-5">
-              <h2 className="text-[14px] font-bold text-slate-900">Quick Counter Actions</h2>
-              <p className="mt-0.5 text-[11px] text-slate-500">Jump directly into daily shop workflows.</p>
+              <h2 className="text-[14px] font-bold text-slate-900">Quick Actions</h2>
+              <p className="mt-0.5 text-[11px] text-slate-500">Go straight to a workspace tool.</p>
               <div className="mt-3.5 space-y-2">
                 {([
-                  ["cart", "New POS sale", "Sales", "add_sale"],
-                  ["cpu", "Add PC part / SKU", "Products", "add_product"],
+                  ["cart", "Create sale", "Sales", "add_sale"],
+                  ["box", "Add product", "Products", "add_product"],
                   ["users", "Add customer", "Customers", "add_customer"],
                   ["wallet", "Record payment", "Payments", "edit_sale"],
-                  ["chart", "Open shop reports", "Reports", null],
+                  ["chart", "Generate report", "Reports", null],
                 ] as [string, string, ModuleName, string | null][])
                   .filter(([, , module, right]) => allowedModules.includes(module) && (!right || canRight(right)))
                   .map(([icon, label, module]) => (
@@ -1018,8 +1019,8 @@ export default function WorkspaceClient({
                       type="button"
                       onClick={() => {
                         selectModule(module);
-                        if (label === "New POS sale") startSaleDraft();
-                        if (label === "Add PC part / SKU") { setProductFormError(""); setProductModal(null); setIsAddingProduct(true); }
+                        if (label === "Create sale") startSaleDraft();
+                        if (label === "Add product") { setProductFormError(""); setProductModal(null); setIsAddingProduct(true); }
                         if (label === "Add customer") { setCustomerFormError(""); setCustomerModal(null); setIsAddingCustomer(true); }
                       }}
                       className="group flex h-11 w-full items-center gap-3 rounded-[11px] border border-slate-100 bg-slate-50/70 px-3 text-left text-[12px] font-semibold text-slate-700 transition hover:border-sky-200 hover:bg-sky-50/70 hover:text-sky-800"
@@ -1058,8 +1059,8 @@ export default function WorkspaceClient({
 
         <section aria-labelledby="workspace-modules-heading">
           <div className="mb-3">
-            <h2 id="workspace-modules-heading" className="text-[14px] font-bold text-slate-800">KKG Computer Shop Modules</h2>
-            <p className="mt-0.5 text-[12px] text-slate-500">Tools enabled for your role.</p>
+            <h2 id="workspace-modules-heading" className="text-[14px] font-bold text-slate-800">Your Modules</h2>
+            <p className="mt-0.5 text-[12px] text-slate-500">Available areas for your account.</p>
           </div>
           <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
             {visibleItems.filter((item) => item.label !== "Dashboard").map((item) => (
@@ -1114,9 +1115,9 @@ export default function WorkspaceClient({
       <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">KKG Shop / Client Directory</p>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Relationships / directory</p>
             <h1 className="mt-1 text-[24px] font-bold tracking-[-.04em] text-slate-900">Customers</h1>
-            <p className="mt-1 text-[12px] text-slate-500">Manage walk-in buyers, gaming cafes, corporate clients, and payment terms.</p>
+            <p className="mt-1 text-[12px] text-slate-500">Keep customer records and payment terms clear and up to date.</p>
           </div>
           {canRight("add_customer") && <button type="button" onClick={() => { setCustomerFormError(""); setCustomerModal(null); setIsAddingCustomer(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[9px] bg-[#2563eb] px-4 text-[11px] font-bold text-white shadow-[0_6px_16px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
             <span aria-hidden="true" className="text-[16px] leading-none">+</span> Add customer
@@ -1349,12 +1350,12 @@ export default function WorkspaceClient({
       <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">KKG Inventory / Hardware &amp; Pricing</p>
-            <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">PC Parts &amp; Catalog</h1>
-            <p className="mt-1 text-[11px] text-slate-500">Manage CPUs, GPUs, laptops, peripherals, accessories, and effective retail prices.</p>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Catalog / product pricing</p>
+            <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Products</h1>
+            <p className="mt-1 text-[11px] text-slate-500">Manage product details and review prices by effective date.</p>
           </div>
           {canRight("add_product") && <button type="button" onClick={() => { setProductFormError(""); setProductModal(null); setIsAddingProduct(true); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8]">
-            <span aria-hidden="true" className="text-base leading-none">+</span>Add PC part
+            <span aria-hidden="true" className="text-base leading-none">+</span>Add product
           </button>}
         </section>
 
@@ -1436,8 +1437,8 @@ export default function WorkspaceClient({
                 <input readOnly value={productModal?.code ?? "Assigned on save"} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[11px] text-slate-600 outline-none"/>
                 <span className="mt-1 block text-[8px] font-normal text-slate-400">Assigned automatically and cannot be changed.</span>
               </label>
-              <label className="text-[10px] font-semibold text-slate-700">Hardware / product description
-                <input name="description" required autoFocus defaultValue={productModal?.description ?? ""} onChange={() => setProductFormError("")} placeholder="e.g., NVIDIA RTX 4070 Super 12GB, Ryzen 7 7800X3D, DDR5 32GB Kit" maxLength={150} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+              <label className="text-[10px] font-semibold text-slate-700">Product description
+                <input name="description" required autoFocus defaultValue={productModal?.description ?? ""} onChange={() => setProductFormError("")} placeholder="Enter product description" maxLength={150} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
               </label>
               <label className="text-[10px] font-semibold text-slate-700">Unit of measure
                 <select name="unit" required defaultValue={productModal?.unit ?? "unit"} onChange={() => setProductFormError("")} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">{["unit", "pc", "pcs", "set", "box", "pack", "pair", "roll", "meter", "kg", "liter"].map((unit) => <option key={unit}>{unit}</option>)}</select>
@@ -1716,9 +1717,9 @@ export default function WorkspaceClient({
       <div data-sprint4-screen="sales" className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">KKG Point of Sale / Counter Orders</p>
-            <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">POS &amp; Sales Orders</h1>
-            <p className="mt-1 text-[11px] text-slate-500">Create itemized PC build &amp; hardware orders with effective-date pricing.</p>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Transactions / sales</p>
+            <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Sales</h1>
+            <p className="mt-1 text-[11px] text-slate-500">Review transactions and create sales with itemized product lines.</p>
           </div>
           {canRight("add_sale") && <button type="button" onClick={startSaleDraft} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">
             <span aria-hidden="true" className="text-base leading-none">+</span>New sale
@@ -1941,9 +1942,9 @@ export default function WorkspaceClient({
       <div data-sprint4-screen="payments" className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">KKG Finance / Receivables</p>
-            <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Payments &amp; Balances</h1>
-            <p className="mt-1 text-[11px] text-slate-500">Track cash, card, and bank transfer receipts and customer hardware balances.</p>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Finance / accounts receivable</p>
+            <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Payments &amp; balances</h1>
+            <p className="mt-1 text-[11px] text-slate-500">Review payment history and customer balances from recorded sales.</p>
           </div>
           {canRight("edit_sale") && <div className="flex flex-col items-start gap-1 sm:items-end">
             <button type="button" disabled={!openBalanceRows.length} onClick={startPaymentDraft} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[10px] font-bold text-white shadow-[0_6px_15px_rgba(37,99,235,.18)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-50">
@@ -2070,9 +2071,9 @@ export default function WorkspaceClient({
     if (activeModule === "User Management") return <UserManagementScreen role={role}/>;
 
     const settingsRows = [
-      ["Shop Name", "KKG Computer Shop", "Active"],
-      ["Store Category", "PC Hardware, Custom Builds & Peripherals", "Active"],
-      ["Default Currency", "USD ($)", "Configured"],
+      ["Organization", "Hope, Inc.", "Active"],
+      ["Platform", "Hope Technologies ERP", "Active"],
+      ["Currency", "USD ($)", "Configured"],
       ["Authentication", "Email Confirmation + Google OAuth", "Enabled"],
       ["Audit Logging", "Automatic database change tracking", "Enabled"],
     ];
@@ -2081,15 +2082,21 @@ export default function WorkspaceClient({
       <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Store Configuration</p>
-            <h1 className="mt-1 text-[24px] font-bold tracking-tight text-slate-900">KKG Shop Settings</h1>
-            <p className="mt-1 text-[12px] text-slate-500">Store identity, authentication, and operational defaults for KKG Computer Shop.</p>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Workspace Configuration</p>
+            <h1 className="mt-1 text-[24px] font-bold tracking-tight text-slate-900">System Settings</h1>
+            <p className="mt-1 text-[12px] text-slate-500">Organization profile, authentication, and operational defaults for Hope, Inc.</p>
           </div>
         </section>
 
         <section className="overflow-hidden rounded-[16px] border border-slate-200 bg-white">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-5">
-            <KkgLogo size="md" tone="light" subtitle="Computer Shop" />
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-gradient-to-br from-[#38bdf8] via-[#2563eb] to-[#0f766e] text-[18px] font-black text-white shadow-[0_8px_20px_rgba(37,99,235,0.24)]">H</span>
+              <div>
+                <div className="text-[15px] font-bold text-slate-900 leading-tight">Hope, Inc. ERP</div>
+                <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-sky-700">Business system</div>
+              </div>
+            </div>
             <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               System Operational
@@ -2125,10 +2132,14 @@ export default function WorkspaceClient({
   return (
     <main data-erp-theme="workspace" className="min-h-screen bg-[#f1f5f9] font-sans text-[#0f172a]">
       <aside className={`kkg-circuit-grid fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col bg-[#0b1120] text-slate-300 transition-transform lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
-        <div className="flex h-[80px] items-center border-b border-white/[0.08] px-5">
-          <KkgLogo size="md" tone="dark" subtitle="Computer Shop" />
+        <div className="flex h-[80px] items-center gap-3 border-b border-white/[0.08] px-5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-[#38bdf8] via-[#2563eb] to-[#0f766e] text-[17px] font-black text-white shadow-[0_8px_22px_rgba(37,99,235,0.3)]">H</span>
+          <div className="min-w-0">
+            <div className="truncate text-[14px] font-bold leading-tight text-white">Hope, Inc. ERP</div>
+            <div className="mt-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-sky-300/80">Business system</div>
+          </div>
         </div>
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3.5 py-5" aria-label="Shop navigation">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3.5 py-5" aria-label="Workspace navigation">
           {visibleItems.map((item) => {
             const isActive = activeModule === item.label;
             return (
@@ -2155,9 +2166,9 @@ export default function WorkspaceClient({
           <div className="rounded-[12px] border border-sky-400/20 bg-white/[0.04] px-3.5 py-3">
             <div className="flex items-center gap-2 text-[11px] font-bold text-white">
               <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-              KKG POS Online
+              Workspace Online
             </div>
-            <p className="mt-1 text-[10px] text-slate-400">PC Hardware &amp; Retail Store</p>
+            <p className="mt-1 text-[10px] text-slate-400">Hope Technologies ERP</p>
           </div>
         </div>
       </aside>
@@ -2167,7 +2178,7 @@ export default function WorkspaceClient({
           <div className="flex items-center gap-3">
             <button type="button" aria-label="Open navigation" className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-slate-200 bg-white text-slate-700 lg:hidden" onClick={() => setSidebarOpen(true)}><Icon name="grid" size={16}/></button>
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-sky-700">KKG Computer Shop</div>
+              <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-sky-700">Workspace</div>
               <div className="mt-0.5 text-[15px] font-bold text-slate-900">{activeNavMeta.displayLabel}</div>
             </div>
           </div>
@@ -2191,7 +2202,7 @@ export default function WorkspaceClient({
                 {shopAlerts.length > 0 && <span aria-hidden="true" className="absolute right-2 top-2 h-2 w-2 rounded-full bg-sky-500 ring-2 ring-white" />}
               </button>
               <div id="notifications-panel" role="status" aria-live="polite" hidden={!notificationsOpen} className="absolute right-0 top-full z-20 mt-2 w-80 rounded-[14px] border border-slate-200 bg-white p-4 shadow-xl">
-                <p className="text-[12px] font-bold text-slate-900">KKG Shop Alerts</p>
+                <p className="text-[12px] font-bold text-slate-900">Notifications</p>
                 {shopAlerts.length > 0 ? (
                   <ul className="mt-2.5 space-y-2">
                     {shopAlerts.map((alert) => (
@@ -2200,8 +2211,8 @@ export default function WorkspaceClient({
                   </ul>
                 ) : (
                   <>
-                    <p className="mt-2 text-[12px] font-semibold text-slate-700">All shop systems clear</p>
-                    <p className="mt-1 text-[11px] leading-4 text-slate-500">All active hardware items are priced and balances are up to date.</p>
+                    <p className="mt-2 text-[12px] font-semibold text-slate-700">You&apos;re all caught up</p>
+                    <p className="mt-1 text-[11px] leading-4 text-slate-500">All active products are priced and balances are up to date.</p>
                   </>
                 )}
               </div>
