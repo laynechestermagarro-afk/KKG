@@ -1,29 +1,27 @@
 import { NextResponse } from "next/server";
-import { hasAnyRight, requireAppUser, writeAudit } from "@/lib/auth/require-app-user";
+import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
 import { validateJobHistory } from "@/lib/hr-validation";
+import { JOB_HISTORY_COLUMNS, jobHistoryToApi, parseJobHistoryId, type HopeJobHistory } from "@/lib/hope-rows";
+import type { createAdminClient } from "@/lib/supabase/admin";
+
+// Live HOPE table jobhistory(empno, jobcode, effdate, salary, deptcode), keyed
+// by (empno, jobcode, effdate). An entry's id is "<jobcode>|<effdate>".
+// Triggers write the stamp and audit_log rows.
 
 type Context = { params: Promise<{ employeeCode: string }> };
-const SELECT_HISTORY = "id,employee_code,job_code,department_code,effective_date,salary,is_deleted,stamp,created_at";
 
-async function validateActiveJobAndDept(
-  auth: { admin: ReturnType<typeof import("@/lib/supabase/admin").createAdminClient> },
-  jobCode: string,
-  departmentCode: string,
-) {
-  const { data: job } = await auth.admin
-    .from("job")
-    .select("job_code,is_deleted")
-    .eq("job_code", jobCode)
-    .maybeSingle();
+async function validateActiveJobAndDept(admin: ReturnType<typeof createAdminClient>, jobCode: string, departmentCode: string) {
+  const { data: job } = await admin.from("job").select("jobcode,is_deleted").eq("jobcode", jobCode).maybeSingle();
   if (!job || job.is_deleted) return "Choose an active job.";
-
-  const { data: dept } = await auth.admin
-    .from("department")
-    .select("department_code,is_deleted")
-    .eq("department_code", departmentCode)
-    .maybeSingle();
+  const { data: dept } = await admin.from("department").select("deptcode,is_deleted").eq("deptcode", departmentCode).maybeSingle();
   if (!dept || dept.is_deleted) return "Choose an active department.";
   return null;
+}
+
+// The UI keeps one entry per effective date for an employee.
+async function findEntryOnDate(admin: ReturnType<typeof createAdminClient>, employeeCode: string, effdate: string) {
+  const { data } = await admin.from("jobhistory").select("jobcode,effdate,is_deleted").eq("empno", employeeCode).eq("effdate", effdate);
+  return data ?? [];
 }
 
 export async function GET(_request: Request, context: Context) {
@@ -35,13 +33,13 @@ export async function GET(_request: Request, context: Context) {
 
   const { employeeCode } = await context.params;
   const { data, error } = await auth.admin
-    .from("employee_job_history")
-    .select(SELECT_HISTORY)
-    .eq("employee_code", employeeCode)
+    .from("jobhistory")
+    .select(JOB_HISTORY_COLUMNS)
+    .eq("empno", employeeCode)
     .eq("is_deleted", false)
-    .order("effective_date", { ascending: false });
+    .order("effdate", { ascending: false });
   if (error) return NextResponse.json({ error: "Could not load job history." }, { status: 500 });
-  return NextResponse.json({ history: data ?? [] });
+  return NextResponse.json({ history: ((data ?? []) as HopeJobHistory[]).map(jobHistoryToApi) });
 }
 
 export async function POST(request: Request, context: Context) {
@@ -52,50 +50,31 @@ export async function POST(request: Request, context: Context) {
   }
 
   const { employeeCode } = await context.params;
-  const { data: employee } = await auth.admin
-    .from("employee")
-    .select("employee_code,hire_date,is_deleted")
-    .eq("employee_code", employeeCode)
-    .maybeSingle();
+  const { data: employee } = await auth.admin.from("employee").select("empno").eq("empno", employeeCode).maybeSingle();
   if (!employee) return NextResponse.json({ error: "Employee not found." }, { status: 404 });
 
   const body = await request.json().catch(() => null);
   const validated = validateJobHistory(body && typeof body === "object" ? body : {});
   if ("error" in validated) return NextResponse.json({ error: validated.error }, { status: 400 });
+  const { job_code: jobcode, department_code: deptcode, effective_date: effdate, salary } = validated.data;
 
-  const fkError = await validateActiveJobAndDept(auth, validated.data.job_code, validated.data.department_code);
+  const fkError = await validateActiveJobAndDept(auth.admin, jobcode, deptcode);
   if (fkError) return NextResponse.json({ error: fkError }, { status: 400 });
 
-  const { data: existing } = await auth.admin
-    .from("employee_job_history")
-    .select("id,is_deleted")
-    .eq("employee_code", employeeCode)
-    .eq("effective_date", validated.data.effective_date)
-    .maybeSingle();
-  if (existing && !existing.is_deleted) {
+  const sameDate = await findEntryOnDate(auth.admin, employeeCode, effdate);
+  if (sameDate.some((row) => !row.is_deleted)) {
     return NextResponse.json({ error: "A job history entry already exists for that effective date." }, { status: 409 });
   }
 
-  const payload = {
-    ...validated.data,
-    is_deleted: false,
-    stamp: `CREATED ${auth.user.full_name} ${new Date().toISOString()}`,
-  };
-
-  const { data, error } = existing
-    ? await auth.admin.from("employee_job_history").update(payload).eq("id", existing.id).select(SELECT_HISTORY).single()
-    : await auth.admin.from("employee_job_history").insert({ ...payload, employee_code: employeeCode }).select(SELECT_HISTORY).single();
+  // A soft-deleted row with the same key is restored with the new values.
+  const restoring = sameDate.some((row) => row.jobcode === jobcode);
+  const { data, error } = restoring
+    ? await auth.admin.from("jobhistory").update({ salary, deptcode, is_deleted: false }).eq("empno", employeeCode).eq("jobcode", jobcode).eq("effdate", effdate).select(JOB_HISTORY_COLUMNS).single()
+    : await auth.admin.from("jobhistory").insert({ empno: employeeCode, jobcode, effdate, salary, deptcode }).select(JOB_HISTORY_COLUMNS).single();
   if (error || !data) {
     return NextResponse.json({ error: "Could not add job history entry." }, { status: 400 });
   }
-
-  await writeAudit(auth.admin, auth.user, "ADD", "employee_job_history", String(data.id), {
-    employee_code: employeeCode,
-    effective_date: data.effective_date,
-    job_code: data.job_code,
-    department_code: data.department_code,
-  }).catch(() => undefined);
-  return NextResponse.json({ entry: data }, { status: 201 });
+  return NextResponse.json({ entry: jobHistoryToApi(data as HopeJobHistory) }, { status: 201 });
 }
 
 export async function PATCH(request: Request, context: Context) {
@@ -107,53 +86,39 @@ export async function PATCH(request: Request, context: Context) {
 
   const { employeeCode } = await context.params;
   const body = await request.json().catch(() => null);
-  const id = Number(body?.id);
-  if (!Number.isInteger(id) || id < 1) {
+  const key = parseJobHistoryId(String(body?.id ?? ""));
+  if (!key) {
     return NextResponse.json({ error: "The job history entry could not be identified." }, { status: 400 });
   }
 
   const validated = validateJobHistory(body && typeof body === "object" ? body : {});
   if ("error" in validated) return NextResponse.json({ error: validated.error }, { status: 400 });
+  const { job_code: jobcode, department_code: deptcode, effective_date: effdate, salary } = validated.data;
 
-  const fkError = await validateActiveJobAndDept(auth, validated.data.job_code, validated.data.department_code);
+  const fkError = await validateActiveJobAndDept(auth.admin, jobcode, deptcode);
   if (fkError) return NextResponse.json({ error: fkError }, { status: 400 });
 
-  const { data: duplicate } = await auth.admin
-    .from("employee_job_history")
-    .select("id")
-    .eq("employee_code", employeeCode)
-    .eq("effective_date", validated.data.effective_date)
-    .neq("id", id)
-    .maybeSingle();
-  if (duplicate) {
+  const sameDate = await findEntryOnDate(auth.admin, employeeCode, effdate);
+  if (sameDate.some((row) => !row.is_deleted && !(row.jobcode === key.jobcode && row.effdate === key.effdate))) {
     return NextResponse.json({ error: "A job history entry already exists for that effective date." }, { status: 409 });
   }
 
   const { data, error } = await auth.admin
-    .from("employee_job_history")
-    .update({
-      ...validated.data,
-      stamp: `EDITED ${auth.user.full_name} ${new Date().toISOString()}`,
-    })
-    .eq("id", id)
-    .eq("employee_code", employeeCode)
+    .from("jobhistory")
+    .update({ jobcode, effdate, salary, deptcode })
+    .eq("empno", employeeCode)
+    .eq("jobcode", key.jobcode)
+    .eq("effdate", key.effdate)
     .eq("is_deleted", false)
-    .select(SELECT_HISTORY)
+    .select(JOB_HISTORY_COLUMNS)
     .maybeSingle();
   if (error || !data) {
     return NextResponse.json(
-      { error: error?.code === "23505" ? "A job history entry already exists for that effective date." : "Could not update job history entry." },
+      { error: error?.code === "23505" ? "A job history entry already exists for that job and effective date." : "Could not update job history entry." },
       { status: error?.code === "23505" ? 409 : 404 },
     );
   }
-
-  await writeAudit(auth.admin, auth.user, "EDIT", "employee_job_history", String(data.id), {
-    employee_code: employeeCode,
-    effective_date: data.effective_date,
-    job_code: data.job_code,
-    department_code: data.department_code,
-  }).catch(() => undefined);
-  return NextResponse.json({ entry: data });
+  return NextResponse.json({ entry: jobHistoryToApi(data as HopeJobHistory) });
 }
 
 export async function DELETE(request: Request, context: Context) {
@@ -164,29 +129,22 @@ export async function DELETE(request: Request, context: Context) {
   }
 
   const { employeeCode } = await context.params;
-  const id = Number(new URL(request.url).searchParams.get("id"));
-  if (!Number.isInteger(id) || id < 1) {
+  const key = parseJobHistoryId(new URL(request.url).searchParams.get("id") ?? "");
+  if (!key) {
     return NextResponse.json({ error: "The job history entry could not be identified." }, { status: 400 });
   }
 
   const { data, error } = await auth.admin
-    .from("employee_job_history")
-    .update({
-      is_deleted: true,
-      stamp: `DELETED ${auth.user.full_name} ${new Date().toISOString()}`,
-    })
-    .eq("id", id)
-    .eq("employee_code", employeeCode)
+    .from("jobhistory")
+    .update({ is_deleted: true })
+    .eq("empno", employeeCode)
+    .eq("jobcode", key.jobcode)
+    .eq("effdate", key.effdate)
     .eq("is_deleted", false)
-    .select(SELECT_HISTORY)
+    .select(JOB_HISTORY_COLUMNS)
     .maybeSingle();
   if (error || !data) {
     return NextResponse.json({ error: "Could not delete job history entry." }, { status: 404 });
   }
-
-  await writeAudit(auth.admin, auth.user, "DELETE", "employee_job_history", String(data.id), {
-    employee_code: employeeCode,
-    effective_date: data.effective_date,
-  }).catch(() => undefined);
-  return NextResponse.json({ entry: data });
+  return NextResponse.json({ entry: jobHistoryToApi(data as HopeJobHistory) });
 }
