@@ -41,7 +41,7 @@ type EmployeeAssignment = {
 };
 
 type JobHistoryEntry = {
-  id: number;
+  id: string;
   employeeCode: string;
   jobCode: string;
   departmentCode: string;
@@ -86,7 +86,7 @@ type ApiAssignment = {
 };
 
 type ApiJobHistory = {
-  id: number;
+  id: string;
   employee_code: string;
   job_code: string;
   department_code: string;
@@ -150,7 +150,7 @@ function mapAssignment(row: ApiAssignment): EmployeeAssignment {
 
 function mapJobHistory(row: ApiJobHistory): JobHistoryEntry {
   return {
-    id: Number(row.id),
+    id: String(row.id),
     employeeCode: row.employee_code,
     jobCode: row.job_code,
     departmentCode: row.department_code,
@@ -972,7 +972,7 @@ export function HROrganizationScreens({
       } else {
         const entry = confirmation.record;
         const response = await fetch(
-          `/api/hr/employees/${encodeURIComponent(entry.employeeCode)}/job-history?id=${entry.id}`,
+          `/api/hr/employees/${encodeURIComponent(entry.employeeCode)}/job-history?id=${encodeURIComponent(entry.id)}`,
           { method: "DELETE" },
         );
         if (!response.ok) throw new Error(await readHrError(response));

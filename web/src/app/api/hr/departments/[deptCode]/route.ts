@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { hasAnyRight, requireAppUser, writeAudit } from "@/lib/auth/require-app-user";
+import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
 import { validateDepartment } from "@/lib/hr-validation";
+import { DEPARTMENT_COLUMNS, departmentToApi, type HopeDepartment } from "@/lib/hope-rows";
 
-const SELECT_DEPT = "department_code,name,description,is_deleted,stamp,created_at";
+// Stamps and audit_log rows are written by the department table's triggers.
 
 export async function PATCH(request: Request, context: { params: Promise<{ deptCode: string }> }) {
   const auth = await requireAppUser();
@@ -18,16 +19,15 @@ export async function PATCH(request: Request, context: { params: Promise<{ deptC
     const isDeleted = body.action === "delete";
     const { data, error } = await auth.admin
       .from("department")
-      .update({
-        is_deleted: isDeleted,
-        stamp: `${isDeleted ? "DELETED" : "RESTORED"} ${auth.user.full_name} ${new Date().toISOString()}`,
-      })
-      .eq("department_code", deptCode)
-      .select(SELECT_DEPT)
+      .update({ is_deleted: isDeleted })
+      .eq("deptcode", deptCode)
+      .select(DEPARTMENT_COLUMNS)
       .maybeSingle();
-    if (error || !data) return NextResponse.json({ error: "Could not update department status." }, { status: 404 });
-    await writeAudit(auth.admin, auth.user, isDeleted ? "DELETE" : "RESTORE", "department", deptCode, { is_deleted: isDeleted }).catch(() => undefined);
-    return NextResponse.json({ department: data });
+    if (error || !data) {
+      const blocked = /active related record/i.test(error?.message ?? "");
+      return NextResponse.json({ error: blocked ? "Cannot deactivate this department while active job history uses it." : "Could not update department status." }, { status: blocked ? 409 : 404 });
+    }
+    return NextResponse.json({ department: departmentToApi(data as HopeDepartment) });
   }
 
   if (!await hasAnyRight(auth, ["edit_department"])) {
@@ -38,15 +38,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ deptC
 
   const { data, error } = await auth.admin
     .from("department")
-    .update({
-      name: validated.data.name,
-      description: validated.data.description,
-      stamp: `EDITED ${auth.user.full_name} ${new Date().toISOString()}`,
-    })
-    .eq("department_code", deptCode)
-    .select(SELECT_DEPT)
+    .update({ deptname: validated.data.name })
+    .eq("deptcode", deptCode)
+    .select(DEPARTMENT_COLUMNS)
     .maybeSingle();
   if (error || !data) return NextResponse.json({ error: "Could not update department." }, { status: 404 });
-  await writeAudit(auth.admin, auth.user, "EDIT", "department", deptCode, { name: data.name }).catch(() => undefined);
-  return NextResponse.json({ department: data });
+  return NextResponse.json({ department: departmentToApi(data as HopeDepartment) });
 }

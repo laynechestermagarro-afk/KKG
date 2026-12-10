@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { hasAnyRight, requireAppUser, writeAudit } from "@/lib/auth/require-app-user";
+import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
 import { PAYMENT_TERMS, validateCustomer } from "@/lib/catalog-validation";
+import { CUSTOMER_COLUMNS, customerToApi, nextCode, type HopeCustomer } from "@/lib/hope-rows";
 
 const CUSTOMER_RIGHTS = ["add_customer", "edit_customer", "delete_customer"];
 const SALES_READ_RIGHTS = ["add_sale", "edit_sale", "view_sale_detail", "add_sale_detail", "edit_sale_detail", "delete_sale_detail"];
 const ALLOWED_STATUSES = new Set(["Active", "Inactive", "All"]);
-const stamp = (verb: string, name: string) => `${verb} ${name} ${new Date().toISOString()}`;
 
 export async function GET(request: Request) {
   const auth = await requireAppUser();
@@ -25,15 +25,15 @@ export async function GET(request: Request) {
   const includeDeleted = canSeeDeleted && status !== "Active";
   const { data, error } = await auth.admin.rpc("search_customers", { p_query: query, p_include_deleted: includeDeleted });
   if (error) return NextResponse.json({ error: "Could not load customers." }, { status: 500 });
-  const customers = ((data ?? []) as { is_deleted: boolean; pay_terms: string }[]).filter((row) => {
+  const customers = ((data ?? []) as HopeCustomer[]).filter((row) => {
     const statusMatch = status === "All"
       ? canSeeDeleted || !row.is_deleted
       : status === "Inactive"
         ? canSeeDeleted && row.is_deleted
         : !row.is_deleted;
-    const termsMatch = !rawTerms || rawTerms === "All" || row.pay_terms === rawTerms;
+    const termsMatch = !rawTerms || rawTerms === "All" || row.payterm === rawTerms;
     return statusMatch && termsMatch;
-  });
+  }).map(customerToApi);
   return NextResponse.json({ customers, meta: { total: customers.length, canSeeDeleted } });
 }
 
@@ -45,22 +45,17 @@ export async function POST(request: Request) {
   const payload = body && typeof body === "object" ? body : {};
   let code = typeof payload.cust_no === "string" ? payload.cust_no.trim() : "";
   if (!code) {
-    const { data } = await auth.admin.from("customer").select("cust_no");
-    const next = (data ?? []).reduce((max, row) => Math.max(max, Number(row.cust_no.match(/^C-(\d+)$/i)?.[1] ?? 0)), 0) + 1;
-    code = `C-${String(next).padStart(3, "0")}`;
+    const { data: existing } = await auth.admin.from("customer").select("custno");
+    code = nextCode((existing ?? []).map((row) => row.custno), "C", 4);
   }
   const validated = validateCustomer({ ...payload, cust_no: code });
   if ("error" in validated) return NextResponse.json({ error: validated.error }, { status: 400 });
-  const { data, error } = await auth.admin.from("customer").insert({ ...validated.data, stamp: stamp("CREATED", auth.user.full_name) }).select("cust_no,cust_name,address,pay_terms,is_deleted,stamp,created_at,updated_at").single();
+  // The customer table's triggers write the stamp and the audit_log row.
+  const { data, error } = await auth.admin
+    .from("customer")
+    .insert({ custno: validated.data.cust_no, custname: validated.data.cust_name, address: validated.data.address, payterm: validated.data.pay_terms })
+    .select(CUSTOMER_COLUMNS)
+    .single();
   if (error) return NextResponse.json({ error: error.code === "23505" ? "That customer number already exists." : "Could not create customer." }, { status: error.code === "23505" ? 409 : 400 });
-  try {
-    await writeAudit(auth.admin, auth.user.id, "INSERT", "customer", data.cust_no, {
-      cust_name: data.cust_name,
-      address: data.address,
-      pay_terms: data.pay_terms,
-    });
-  } catch {
-    return NextResponse.json({ error: "Customer created, but audit logging failed. Contact support." }, { status: 500 });
-  }
-  return NextResponse.json({ customer: data }, { status: 201 });
+  return NextResponse.json({ customer: customerToApi(data as HopeCustomer) }, { status: 201 });
 }

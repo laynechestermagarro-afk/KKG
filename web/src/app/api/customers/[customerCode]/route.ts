@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-import { hasAnyRight, requireAppUser, writeAudit } from "@/lib/auth/require-app-user";
+import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
 import { validateCustomer } from "@/lib/catalog-validation";
+import { CUSTOMER_COLUMNS, customerToApi, type HopeCustomer } from "@/lib/hope-rows";
+
+// Stamps and audit_log rows for customer changes are written by the customer
+// table's triggers (trg_set_stamp, trg_audit_log), so these routes only change
+// the row.
 
 const CUSTOMER_READ_RIGHTS = ["add_customer", "edit_customer", "delete_customer"];
 const SALES_READ_RIGHTS = ["add_sale", "edit_sale", "view_sale_detail", "add_sale_detail", "edit_sale_detail", "delete_sale_detail"];
@@ -17,13 +22,13 @@ export async function GET(_request: Request, context: { params: Promise<{ custom
   const { customerCode } = await context.params;
   const { data, error } = await auth.admin
     .from("customer")
-    .select("cust_no,cust_name,address,pay_terms,is_deleted,stamp,created_at,updated_at")
-    .eq("cust_no", customerCode)
+    .select(CUSTOMER_COLUMNS)
+    .eq("custno", customerCode)
     .maybeSingle();
   if (error || !data || (data.is_deleted && !canSeeDeleted)) {
     return NextResponse.json({ error: "Customer not found." }, { status: 404 });
   }
-  return NextResponse.json({ customer: data });
+  return NextResponse.json({ customer: customerToApi(data as HopeCustomer) });
 }
 
 export async function PATCH(request: Request, context: { params: Promise<{ customerCode: string }> }) {
@@ -41,8 +46,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ custo
 
     const { data: existing, error: existingError } = await auth.admin
       .from("customer")
-      .select("cust_no,cust_name,is_deleted")
-      .eq("cust_no", customerCode)
+      .select("custno,is_deleted")
+      .eq("custno", customerCode)
       .maybeSingle();
     if (existingError || !existing) {
       return NextResponse.json({ error: "Customer not found." }, { status: 404 });
@@ -56,9 +61,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ custo
 
     if (isDeleted) {
       const { data: activeSales, error: salesError } = await auth.admin
-        .from("sale")
-        .select("sale_no")
-        .eq("cust_no", customerCode)
+        .from("sales")
+        .select("transno")
+        .eq("custno", customerCode)
         .eq("is_deleted", false)
         .limit(1);
       if (salesError) {
@@ -74,48 +79,31 @@ export async function PATCH(request: Request, context: { params: Promise<{ custo
 
     const { data, error } = await auth.admin
       .from("customer")
-      .update({
-        is_deleted: isDeleted,
-        stamp: `${isDeleted ? "DELETED" : "RESTORED"} ${auth.user.full_name} ${new Date().toISOString()}`,
-      })
-      .eq("cust_no", customerCode)
-      .select("cust_no,cust_name,address,pay_terms,is_deleted,stamp,created_at,updated_at")
+      .update({ is_deleted: isDeleted })
+      .eq("custno", customerCode)
+      .select(CUSTOMER_COLUMNS)
       .maybeSingle();
     if (error || !data) {
+      // trg_check_children refuses a soft delete while active sales exist.
+      const blocked = error?.code === "23503" || /active related record/i.test(error?.message ?? "");
       return NextResponse.json(
-        {
-          error: error?.code === "23503"
-            ? "Cannot delete this customer because active sales transactions exist."
-            : "Could not update customer status.",
-        },
-        { status: error?.code === "23503" ? 409 : 404 },
+        { error: blocked ? "Cannot delete this customer because active sales transactions exist." : "Could not update customer status." },
+        { status: blocked ? 409 : 404 },
       );
     }
-    try {
-      await writeAudit(auth.admin, auth.user.id, isDeleted ? "DELETE" : "RESTORE", "customer", data.cust_no, {
-        is_deleted: isDeleted,
-        cust_name: data.cust_name,
-      });
-    } catch {
-      return NextResponse.json({ error: "Customer status updated, but audit logging failed. Contact support." }, { status: 500 });
-    }
-    return NextResponse.json({ customer: data });
+    return NextResponse.json({ customer: customerToApi(data as HopeCustomer) });
   }
   if (!await hasAnyRight(auth, ["edit_customer"])) return NextResponse.json({ error: "You do not have permission to edit customers." }, { status: 403 });
   const validated = validateCustomer({ ...(body && typeof body === "object" ? body : {}), cust_no: customerCode });
   if ("error" in validated) return NextResponse.json({ error: validated.error }, { status: 400 });
-  const { data, error } = await auth.admin.from("customer").update({ cust_name: validated.data.cust_name, address: validated.data.address, pay_terms: validated.data.pay_terms, stamp: `EDITED ${auth.user.full_name} ${new Date().toISOString()}` }).eq("cust_no", customerCode).select("cust_no,cust_name,address,pay_terms,is_deleted,stamp,created_at,updated_at").maybeSingle();
+  const { data, error } = await auth.admin
+    .from("customer")
+    .update({ custname: validated.data.cust_name, address: validated.data.address, payterm: validated.data.pay_terms })
+    .eq("custno", customerCode)
+    .select(CUSTOMER_COLUMNS)
+    .maybeSingle();
   if (error || !data) return NextResponse.json({ error: "Could not update customer." }, { status: error?.code === "23505" ? 409 : 404 });
-  try {
-    await writeAudit(auth.admin, auth.user.id, "UPDATE", "customer", data.cust_no, {
-      cust_name: data.cust_name,
-      address: data.address,
-      pay_terms: data.pay_terms,
-    });
-  } catch {
-    return NextResponse.json({ error: "Customer updated, but audit logging failed. Contact support." }, { status: 500 });
-  }
-  return NextResponse.json({ customer: data });
+  return NextResponse.json({ customer: customerToApi(data as HopeCustomer) });
 }
 
 export async function DELETE() {

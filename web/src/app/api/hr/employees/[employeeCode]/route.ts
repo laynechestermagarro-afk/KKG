@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { hasAnyRight, requireAppUser, writeAudit } from "@/lib/auth/require-app-user";
+import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
 import { validateEmployee } from "@/lib/hr-validation";
+import { EMPLOYEE_COLUMNS, employeeToApi, splitFullName, type HopeEmployee } from "@/lib/hope-rows";
 
-const SELECT_EMPLOYEE = "employee_code,full_name,hire_date,separation_date,is_deleted,stamp,created_at";
+// Stamps and audit_log rows are written by the employee table's triggers.
 
 export async function PATCH(request: Request, context: { params: Promise<{ employeeCode: string }> }) {
   const auth = await requireAppUser();
@@ -18,16 +19,15 @@ export async function PATCH(request: Request, context: { params: Promise<{ emplo
     const isDeleted = body.action === "delete";
     const { data, error } = await auth.admin
       .from("employee")
-      .update({
-        is_deleted: isDeleted,
-        stamp: `${isDeleted ? "DELETED" : "RESTORED"} ${auth.user.full_name} ${new Date().toISOString()}`,
-      })
-      .eq("employee_code", employeeCode)
-      .select(SELECT_EMPLOYEE)
+      .update({ is_deleted: isDeleted })
+      .eq("empno", employeeCode)
+      .select(EMPLOYEE_COLUMNS)
       .maybeSingle();
-    if (error || !data) return NextResponse.json({ error: "Could not update employee status." }, { status: 404 });
-    await writeAudit(auth.admin, auth.user, isDeleted ? "DELETE" : "RESTORE", "employee", employeeCode, { is_deleted: isDeleted }).catch(() => undefined);
-    return NextResponse.json({ employee: data });
+    if (error || !data) {
+      const blocked = /active related record/i.test(error?.message ?? "");
+      return NextResponse.json({ error: blocked ? "Cannot deactivate this employee while active job history or sales exist." : "Could not update employee status." }, { status: blocked ? 409 : 404 });
+    }
+    return NextResponse.json({ employee: employeeToApi(data as HopeEmployee) });
   }
 
   if (!await hasAnyRight(auth, ["edit_employee"])) {
@@ -35,19 +35,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ emplo
   }
   const validated = validateEmployee({ ...(body && typeof body === "object" ? body : {}), employee_code: employeeCode });
   if ("error" in validated) return NextResponse.json({ error: validated.error }, { status: 400 });
+  const { firstname, lastname } = splitFullName(validated.data.full_name);
 
   const { data, error } = await auth.admin
     .from("employee")
-    .update({
-      full_name: validated.data.full_name,
-      hire_date: validated.data.hire_date,
-      separation_date: validated.data.separation_date,
-      stamp: `EDITED ${auth.user.full_name} ${new Date().toISOString()}`,
-    })
-    .eq("employee_code", employeeCode)
-    .select(SELECT_EMPLOYEE)
+    .update({ firstname, lastname, hiredate: validated.data.hire_date, sepdate: validated.data.separation_date })
+    .eq("empno", employeeCode)
+    .select(EMPLOYEE_COLUMNS)
     .maybeSingle();
   if (error || !data) return NextResponse.json({ error: "Could not update employee." }, { status: 404 });
-  await writeAudit(auth.admin, auth.user, "EDIT", "employee", employeeCode, { full_name: data.full_name, separation_date: data.separation_date }).catch(() => undefined);
-  return NextResponse.json({ employee: data });
+  return NextResponse.json({ employee: employeeToApi(data as HopeEmployee) });
 }
