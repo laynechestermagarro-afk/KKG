@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Team Database Setup Guide
+    url: https://github.com/laynechestermagarro-afk/KKG/blob/main/docs/team-database-setup.md
+    about: Hosted Supabase migration workflow and security rules (no Docker required)
+  - name: Working Agreement & Role Guide
+    url: https://github.com/laynechestermagarro-afk/KKG/blob/main/docs/scrum/sprint-1/working-agreement-dod-role-guide.md
+    about: Branch naming, Definition of Done, and PR review guidelines
