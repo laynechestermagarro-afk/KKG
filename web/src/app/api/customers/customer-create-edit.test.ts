@@ -54,8 +54,8 @@ describe("Customer create & edit routes with validation and audit logging (S2-DE
     expect(body.customer.cust_no).toBe("C-006");
     expect(writeAuditMock).toHaveBeenCalledWith(
       expect.anything(),
-      "actor-1",
-      "INSERT",
+      expect.objectContaining({ id: "actor-1", email: "admin@hope.local" }),
+      "ADD",
       "customer",
       "C-006",
       { cust_name: "Summit Logistics Co.", address: "410 Harbor Blvd", pay_terms: "Net 30" },
@@ -115,8 +115,8 @@ describe("Customer create & edit routes with validation and audit logging (S2-DE
     expect(res.status).toBe(200);
     expect(writeAuditMock).toHaveBeenCalledWith(
       expect.anything(),
-      "actor-2",
-      "UPDATE",
+      expect.objectContaining({ id: "actor-2", email: "editor@hope.local" }),
+      "EDIT",
       "customer",
       "C-001",
       { cust_name: "Northstar Updated", address: "999 Updated Ave", pay_terms: "Net 45" },

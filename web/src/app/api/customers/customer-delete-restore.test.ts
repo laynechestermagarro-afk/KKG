@@ -107,7 +107,7 @@ describe("Customer soft delete & restore with child-record checks (S2-DEV-03)", 
     expect(res.status).toBe(200);
     expect(writeAuditMock).toHaveBeenCalledWith(
       admin,
-      "u-del",
+      expect.objectContaining({ id: "u-del", email: "del@hope.local" }),
       "DELETE",
       "customer",
       "C-005",
@@ -138,7 +138,7 @@ describe("Customer soft delete & restore with child-record checks (S2-DEV-03)", 
     expect(res.status).toBe(200);
     expect(writeAuditMock).toHaveBeenCalledWith(
       admin,
-      "u-edit",
+      expect.objectContaining({ id: "u-edit", email: "edit@hope.local" }),
       "RESTORE",
       "customer",
       "C-004",

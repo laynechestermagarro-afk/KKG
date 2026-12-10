@@ -92,7 +92,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ custo
       );
     }
     try {
-      await writeAudit(auth.admin, auth.user.id, isDeleted ? "DELETE" : "RESTORE", "customer", data.cust_no, {
+      await writeAudit(auth.admin, auth.user, isDeleted ? "DELETE" : "RESTORE", "customer", data.cust_no, {
         is_deleted: isDeleted,
         cust_name: data.cust_name,
       });
@@ -107,7 +107,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ custo
   const { data, error } = await auth.admin.from("customer").update({ cust_name: validated.data.cust_name, address: validated.data.address, pay_terms: validated.data.pay_terms, stamp: `EDITED ${auth.user.full_name} ${new Date().toISOString()}` }).eq("cust_no", customerCode).select("cust_no,cust_name,address,pay_terms,is_deleted,stamp,created_at,updated_at").maybeSingle();
   if (error || !data) return NextResponse.json({ error: "Could not update customer." }, { status: error?.code === "23505" ? 409 : 404 });
   try {
-    await writeAudit(auth.admin, auth.user.id, "UPDATE", "customer", data.cust_no, {
+    await writeAudit(auth.admin, auth.user, "EDIT", "customer", data.cust_no, {
       cust_name: data.cust_name,
       address: data.address,
       pay_terms: data.pay_terms,

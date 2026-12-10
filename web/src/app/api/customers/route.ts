@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   const { data, error } = await auth.admin.from("customer").insert({ ...validated.data, stamp: stamp("CREATED", auth.user.full_name) }).select("cust_no,cust_name,address,pay_terms,is_deleted,stamp,created_at,updated_at").single();
   if (error) return NextResponse.json({ error: error.code === "23505" ? "That customer number already exists." : "Could not create customer." }, { status: error.code === "23505" ? 409 : 400 });
   try {
-    await writeAudit(auth.admin, auth.user.id, "INSERT", "customer", data.cust_no, {
+    await writeAudit(auth.admin, auth.user, "ADD", "customer", data.cust_no, {
       cust_name: data.cust_name,
       address: data.address,
       pay_terms: data.pay_terms,
