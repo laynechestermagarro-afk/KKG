@@ -8,6 +8,12 @@ import { calculateSaleTotal, getPriceEntryAsOf } from "@/lib/sales-pricing";
 import { calculateBalance, calculateDueDate, getBalanceStatus } from "@/lib/payment-balances";
 import { ReportCenter } from "@/components/report-center";
 import { UserManagementScreen } from "@/components/user-management-screen";
+import {
+  CustomerDeleteModal,
+  CustomerEmptyState,
+  CustomerErrorBanner,
+  CustomerLoadingSkeleton,
+} from "@/components/customer-ui-states";
 import { createClient as createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { PAYMENT_TERMS, validateCustomer } from "@/lib/catalog-validation";
 import type { AppModule } from "@/lib/permissions";
@@ -201,6 +207,10 @@ export default function WorkspaceClient({
   const [customerFormError, setCustomerFormError] = useState("");
   const [customerFormBusy, setCustomerFormBusy] = useState(false);
   const [customerLoadError, setCustomerLoadError] = useState("");
+  const [customersLoading, setCustomersLoading] = useState(true);
+  const [customerReloadKey, setCustomerReloadKey] = useState(0);
+  const [customerDeleteBusy, setCustomerDeleteBusy] = useState(false);
+  const [customerDeleteError, setCustomerDeleteError] = useState("");
   const [isAddingCustomer, setIsAddingCustomer] = useState(false);
   const [productQuery, setProductQuery] = useState("");
   const [productTab, setProductTab] = useState<"Active" | "Inactive" | "All">("Active");
@@ -304,6 +314,7 @@ export default function WorkspaceClient({
     let live = true;
     const timer = window.setTimeout(async () => {
       setCustomerLoadError("");
+      setCustomersLoading(true);
       try {
         const params = new URLSearchParams({ q: customerQuery, status: "All" });
         if (customerTermsFilter !== "All") params.set("pay_terms", customerTermsFilter);
@@ -313,10 +324,12 @@ export default function WorkspaceClient({
         if (live) setCustomers((result.customers as ApiCustomer[]).map(mapCustomer));
       } catch (error) {
         if (live) setCustomerLoadError(error instanceof Error ? error.message : "Could not load customers.");
+      } finally {
+        if (live) setCustomersLoading(false);
       }
     }, 180);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [allowedModules, activeModule, customerQuery, customerTermsFilter]);
+  }, [allowedModules, activeModule, customerQuery, customerTermsFilter, customerReloadKey]);
 
   useEffect(() => {
     if (!allowedModules.includes("Products") && !allowedModules.includes("Sales")) return;
@@ -556,12 +569,13 @@ export default function WorkspaceClient({
     }
   }
 
-  async function toggleCustomer(customer: Customer) {
+  async function toggleCustomer(customer: Customer): Promise<string | null> {
     const action = customer.status === "Active" ? "delete" : "restore";
     const requiredRight = action === "delete" ? "delete_customer" : "edit_customer";
     if (!canRight(requiredRight)) {
-      setCustomerLoadError(`You do not have permission to ${action} customers.`);
-      return;
+      const message = `You do not have permission to ${action} customers.`;
+      setCustomerLoadError(message);
+      return message;
     }
     setCustomerLoadError("");
     setCustomerNotice("");
@@ -569,12 +583,21 @@ export default function WorkspaceClient({
       const response = await fetch(`/api/customers/${encodeURIComponent(customer.code)}`, {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }),
       });
-      if (!response.ok) { setCustomerLoadError(await apiError(response)); return; }
+      if (!response.ok) {
+        const message = await apiError(response);
+        setCustomerLoadError(message);
+        return message;
+      }
       const result = await response.json();
       const updated = mapCustomer(result.customer as ApiCustomer);
       setCustomers((current) => current.map((item) => item.code === customer.code ? updated : item));
       setCustomerNotice(`${customer.name} was ${action === "delete" ? "deleted" : "restored"}.`);
-    } catch { setCustomerLoadError("Could not update customer. Check your connection and try again."); }
+      return null;
+    } catch {
+      const message = "Could not update customer. Check your connection and try again.";
+      setCustomerLoadError(message);
+      return message;
+    }
   }
 
   async function saveProduct(event: FormEvent<HTMLFormElement>) {
@@ -651,7 +674,18 @@ export default function WorkspaceClient({
 
   async function confirmPendingDelete() {
     if (!deleteConfirmation) return;
-    if (deleteConfirmation.kind === "customer") await toggleCustomer(deleteConfirmation.customer);
+    if (deleteConfirmation.kind === "customer") {
+      setCustomerDeleteBusy(true);
+      setCustomerDeleteError("");
+      const errorMessage = await toggleCustomer(deleteConfirmation.customer);
+      setCustomerDeleteBusy(false);
+      if (errorMessage) {
+        setCustomerDeleteError(errorMessage);
+        return;
+      }
+      setDeleteConfirmation(null);
+      return;
+    }
     if (deleteConfirmation.kind === "product") await toggleProduct(deleteConfirmation.product);
     if (deleteConfirmation.kind === "price") await deletePrice(deleteConfirmation.entry);
     setDeleteConfirmation(null);
@@ -659,16 +693,27 @@ export default function WorkspaceClient({
 
   function renderDeleteConfirmation() {
     if (!deleteConfirmation) return null;
+    if (deleteConfirmation.kind === "customer") {
+      return (
+        <CustomerDeleteModal
+          customer={deleteConfirmation.customer}
+          busy={customerDeleteBusy}
+          error={customerDeleteError}
+          onCancel={() => {
+            setCustomerDeleteError("");
+            setDeleteConfirmation(null);
+          }}
+          onConfirm={() => { void confirmPendingDelete(); }}
+        />
+      );
+    }
     const isPrice = deleteConfirmation.kind === "price";
-    const isCustomer = deleteConfirmation.kind === "customer";
-    const subject = isCustomer
-      ? deleteConfirmation.customer.name
-      : deleteConfirmation.kind === "product"
-        ? deleteConfirmation.product.description
+    const subject = deleteConfirmation.kind === "product"
+      ? deleteConfirmation.product.description
       : `${deleteConfirmation.productName} · ${deleteConfirmation.entry.effectiveDate}`;
     const title = isPrice
       ? "Delete this price record?"
-      : `Delete this ${isCustomer ? "customer" : "product"}?`;
+      : "Delete this product?";
 
     return (
       <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeleteConfirmation(null); }} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setDeleteConfirmation(null); } }}>
@@ -793,7 +838,11 @@ export default function WorkspaceClient({
           </button>}
         </section>
 
-        {customerLoadError && <div role="alert" className="rounded-[10px] border border-rose-200 bg-rose-50 px-4 py-3 text-[11px] text-rose-800">{customerLoadError}</div>}
+        <CustomerErrorBanner
+          message={customerLoadError}
+          onRetry={() => setCustomerReloadKey((value) => value + 1)}
+          onDismiss={() => setCustomerLoadError("")}
+        />
         {customerNotice && <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-[10px] border border-emerald-100 bg-emerald-50 px-4 py-3 text-[11px] text-emerald-800">
           <span>{customerNotice}</span>
           <button type="button" aria-label="Dismiss customer update" onClick={() => setCustomerNotice("")} className="flex h-7 w-7 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100">×</button>
@@ -843,7 +892,9 @@ export default function WorkspaceClient({
           </div>
 
           <div className="overflow-x-auto">
-            {visibleCustomers.length > 0 ? (
+            {customersLoading && customers.length === 0 ? (
+              <CustomerLoadingSkeleton />
+            ) : visibleCustomers.length > 0 ? (
             <table className="w-full min-w-[900px] text-left">
               <thead><tr className="h-10 bg-[#f8fafc] text-[8px] font-bold uppercase tracking-[.1em] text-slate-400">
                 <th scope="col" className="px-5">Customer</th>
@@ -868,7 +919,7 @@ export default function WorkspaceClient({
                       <button type="button" aria-label={`View ${customer.name}`} onClick={() => setCustomerDetails(customer)} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">View</button>
                       {(canRight("edit_customer") || (customer.status === "Active" && canRight("delete_customer")) || (customer.status === "Inactive" && canRight("edit_customer"))) && <>
                         {canRight("edit_customer") && <button type="button" aria-label={`Edit ${customer.name}`} onClick={() => { setCustomerFormError(""); setCustomerModal(customer); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-[#1d4ed8] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Edit</button>}
-                        {customer.status === "Active" ? canRight("delete_customer") && <button type="button" aria-label={`Delete ${customer.name}`} onClick={() => setDeleteConfirmation({ kind: "customer", customer })} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-rose-600 hover:bg-rose-50">Delete</button> : canRight("edit_customer") && <button type="button" aria-label={`Restore ${customer.name}`} onClick={() => toggleCustomer(customer)} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-emerald-700 hover:bg-emerald-50">Restore</button>}
+                        {customer.status === "Active" ? canRight("delete_customer") && <button type="button" aria-label={`Delete ${customer.name}`} onClick={() => { setCustomerDeleteError(""); setDeleteConfirmation({ kind: "customer", customer }); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-rose-600 hover:bg-rose-50">Delete</button> : canRight("edit_customer") && <button type="button" aria-label={`Restore ${customer.name}`} onClick={() => { void toggleCustomer(customer); }} className="rounded-[7px] px-2.5 py-1.5 text-[9px] font-bold text-emerald-700 hover:bg-emerald-50">Restore</button>}
                       </>}
                     </div>
                   </td>
@@ -876,14 +927,18 @@ export default function WorkspaceClient({
               </tbody>
             </table>
             ) : (
-              <div className="px-5 py-12 text-center">
-                <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400"><Icon name="users" size={17}/></span>
-                <p className="mt-3 text-[11px] font-semibold text-slate-800">{customers.length === 0 ? "No customer records yet" : !canFilterCustomers && activeCount === 0 ? "No active customers available" : customerQuery.trim() ? "No customers match your search" : `No ${customerTab.toLowerCase()} customers`}</p>
-                <p className="mt-1 text-[9px] text-slate-500">{customers.length === 0 ? "Add a customer to start your directory." : !canFilterCustomers && activeCount === 0 ? "There are no active customer records available for your account." : customerQuery.trim() ? "Try another name, number, address, or payment term." : "Adjust the status filter to see other customer records."}</p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  {customers.length === 0 && !customerQuery.trim() && customerTermsFilter === "All" && canRight("add_customer") ? <button type="button" onClick={() => { setCustomerFormError(""); setIsAddingCustomer(true); }} className="h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first customer</button> : customerQuery.trim() || customerTermsFilter !== "All" || (canFilterCustomers && customerTab !== "All") ? <button type="button" onClick={() => { setCustomerQuery(""); setCustomerTermsFilter("All"); setCustomerTab("All"); }} className="h-8 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search and filters</button> : null}
-                </div>
-              </div>
+              <CustomerEmptyState
+                hasAnyCustomers={customers.length > 0}
+                hasActiveCustomers={activeCount > 0}
+                hasSearchQuery={Boolean(customerQuery.trim())}
+                hasFilterApplied={customerTermsFilter !== "All" || (canFilterCustomers && customerTab !== "All")}
+                activeTabLabel={customerTab}
+                canAddCustomer={canRight("add_customer")}
+                canFilterCustomers={canFilterCustomers}
+                icon={<Icon name="users" size={18} />}
+                onAddFirst={() => { setCustomerFormError(""); setIsAddingCustomer(true); }}
+                onClearFilters={() => { setCustomerQuery(""); setCustomerTermsFilter("All"); setCustomerTab("All"); }}
+              />
             )}
           </div>
         </section>
