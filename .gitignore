@@ -1,3 +1,6 @@
 # Database backups contain live customer and employee data.
 /backups/
 *.dump
+.vercel
+.env*
+!.env.example
