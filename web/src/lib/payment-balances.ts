@@ -10,7 +10,8 @@ export function calculateBalance(total: number, payments: readonly PaymentAmount
 }
 
 export function calculateDueDate(saleDate: string, terms: string): string {
-  const netDays = /^net\s+(\d+)$/i.exec(terms.trim())?.[1];
+  // HOPE pay terms are COD, 30D and 45D; "Net 30" style is still accepted.
+  const netDays = /^(\d+)D$/i.exec(terms.trim())?.[1] ?? /^net\s+(\d+)$/i.exec(terms.trim())?.[1];
   if (!netDays) return saleDate;
 
   const [year, month, day] = saleDate.split("-").map(Number);

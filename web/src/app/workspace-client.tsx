@@ -15,7 +15,7 @@ import {
   CustomerLoadingSkeleton,
 } from "@/components/customer-ui-states";
 import { createClient as createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { PAYMENT_TERMS, validateCustomer } from "@/lib/catalog-validation";
+import { PAYMENT_TERMS, PRODUCT_UNITS, validateCustomer } from "@/lib/catalog-validation";
 import type { AppModule } from "@/lib/permissions";
 
 type Role = "Superadmin" | "Admin" | "User";
@@ -957,13 +957,13 @@ export default function WorkspaceClient({
                   <span className="mt-1 block text-[9px] font-normal text-slate-400">Assigned automatically and cannot be changed.</span>
                 </label>
                 <label className="text-[11px] font-semibold text-slate-700">Payment terms
-                  <select name="terms" defaultValue={customerModal?.terms ?? "Net 30"} onChange={() => setCustomerFormError("")} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[12px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">{PAYMENT_TERMS.map((term) => <option key={term} value={term}>{term}</option>)}</select>
+                  <select name="terms" defaultValue={customerModal?.terms ?? "30D"} onChange={() => setCustomerFormError("")} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[12px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">{PAYMENT_TERMS.map((term) => <option key={term} value={term}>{term}</option>)}</select>
                 </label>
                 <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">Customer name
-                  <input name="name" required autoFocus defaultValue={customerModal?.name ?? ""} onChange={() => setCustomerFormError("")} placeholder="Enter registered customer name" maxLength={100} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                  <input name="name" required autoFocus defaultValue={customerModal?.name ?? ""} onChange={() => setCustomerFormError("")} placeholder="Enter registered customer name" maxLength={20} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
                 </label>
                 <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">Business address
-                  <textarea name="address" required maxLength={200} rows={3} defaultValue={customerModal?.address ?? ""} onChange={() => setCustomerFormError("")} placeholder="Street, city, region" className="mt-1.5 w-full resize-y rounded-[8px] border border-slate-200 px-3 py-2.5 text-[12px] leading-5 text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                  <textarea name="address" required maxLength={50} rows={3} defaultValue={customerModal?.address ?? ""} onChange={() => setCustomerFormError("")} placeholder="Street, city, region" className="mt-1.5 w-full resize-y rounded-[8px] border border-slate-200 px-3 py-2.5 text-[12px] leading-5 text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
                 </label>
               </div>
             </div>
@@ -1152,10 +1152,10 @@ export default function WorkspaceClient({
                 <span className="mt-1 block text-[8px] font-normal text-slate-400">Assigned automatically and cannot be changed.</span>
               </label>
               <label className="text-[10px] font-semibold text-slate-700">Product description
-                <input name="description" required autoFocus defaultValue={productModal?.description ?? ""} onChange={() => setProductFormError("")} placeholder="Enter product description" maxLength={150} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                <input name="description" required autoFocus defaultValue={productModal?.description ?? ""} onChange={() => setProductFormError("")} placeholder="Enter product description" maxLength={30} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
               </label>
               <label className="text-[10px] font-semibold text-slate-700">Unit of measure
-                <select name="unit" required defaultValue={productModal?.unit ?? "unit"} onChange={() => setProductFormError("")} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">{["unit", "pc", "pcs", "set", "box", "pack", "pair", "roll", "meter", "kg", "liter"].map((unit) => <option key={unit}>{unit}</option>)}</select>
+                <select name="unit" required defaultValue={productModal?.unit ?? "pc"} onChange={() => setProductFormError("")} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">{PRODUCT_UNITS.map((unit) => <option key={unit}>{unit}</option>)}</select>
               </label>
             </div>
             <footer className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6"><p className="text-[8px] text-slate-400">Current price is managed in Price history.</p><div className="flex gap-2"><button type="button" onClick={() => { setProductModal(null); setIsAddingProduct(false); setProductFormError(""); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button><button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[9px] font-bold text-white transition hover:bg-[#1d4ed8]">{productModal ? "Save changes" : "Create product"}</button></div></footer>

@@ -10,11 +10,13 @@ vi.mock("@/lib/auth/require-app-user", () => ({
 
 import { GET } from "./route";
 
-function makeAdmin(saleRows: unknown[], customerRows: unknown[]) {
+// Live HOPE views: payment_balance (one row per active sale with due date and
+// balance) and sales_total (salesperson name), plus the customer table.
+function makeAdmin(saleRows: unknown[], customerRows: unknown[], salespersonRows: unknown[] = []) {
   return {
     from: vi.fn((table: string) => {
-      if (table === "sale_balance") {
-        const result = { data: saleRows, error: null };
+      if (table === "payment_balance" || table === "sales_total") {
+        const result = { data: table === "payment_balance" ? saleRows : salespersonRows, error: null };
         const chain = {
           eq: vi.fn().mockImplementation(() => chain),
           order: vi.fn().mockImplementation(() => chain),
@@ -54,46 +56,18 @@ describe("GET /api/customers/balances (S4-DEV-06)", () => {
   it("computes per-transaction and per-customer balances accurately and flags overdue accounts", async () => {
     const admin = makeAdmin(
       [
-        {
-          sale_no: "T-001",
-          cust_no: "C-001",
-          cust_name: "Northstar Gaming Lounge",
-          employee_code: "E-001",
-          salesperson: "Juan Reyes",
-          sale_date: "2025-01-01",
-          is_deleted: false,
-          total: 500,
-          paid_total: 200,
-          balance: 300,
-        },
-        {
-          sale_no: "T-002",
-          cust_no: "C-001",
-          cust_name: "Northstar Gaming Lounge",
-          employee_code: "E-001",
-          salesperson: "Juan Reyes",
-          sale_date: "2025-02-01",
-          is_deleted: false,
-          total: 250,
-          paid_total: 250,
-          balance: 0,
-        },
-        {
-          sale_no: "T-003",
-          cust_no: "C-002",
-          cust_name: "PixelPoint Studio",
-          employee_code: "E-002",
-          salesperson: "Maria Santos",
-          sale_date: "2025-03-01",
-          is_deleted: false,
-          total: 100,
-          paid_total: 100,
-          balance: 0,
-        },
+        { transno: "T-001", salesdate: "2025-01-01", custno: "C-001", custname: "Northstar Gaming Lounge", payterm: "30D", due_date: "2025-01-31", total_amount: 500, amount_paid: 200, balance: 300 },
+        { transno: "T-002", salesdate: "2025-02-01", custno: "C-001", custname: "Northstar Gaming Lounge", payterm: "30D", due_date: "2025-03-03", total_amount: 250, amount_paid: 250, balance: 0 },
+        { transno: "T-003", salesdate: "2025-03-01", custno: "C-002", custname: "PixelPoint Studio", payterm: "COD", due_date: "2025-03-01", total_amount: 100, amount_paid: 100, balance: 0 },
       ],
       [
-        { cust_no: "C-001", cust_name: "Northstar Gaming Lounge", pay_terms: "Net 30", is_deleted: false },
-        { cust_no: "C-002", cust_name: "PixelPoint Studio", pay_terms: "COD", is_deleted: false },
+        { custno: "C-001", custname: "Northstar Gaming Lounge", payterm: "30D", is_deleted: false },
+        { custno: "C-002", custname: "PixelPoint Studio", payterm: "COD", is_deleted: false },
+      ],
+      [
+        { transno: "T-001", empname: "Juan Reyes" },
+        { transno: "T-002", empname: "Juan Reyes" },
+        { transno: "T-003", empname: "Maria Santos" },
       ],
     );
 
@@ -110,6 +84,7 @@ describe("GET /api/customers/balances (S4-DEV-06)", () => {
     expect(body.transactions).toHaveLength(3);
     expect(body.transactions[0]).toMatchObject({
       sale_no: "T-001",
+      salesperson: "Juan Reyes",
       due_date: "2025-01-31",
       balance: 300,
       status: "Overdue",
@@ -119,7 +94,7 @@ describe("GET /api/customers/balances (S4-DEV-06)", () => {
     expect(body.customers[0]).toEqual({
       cust_no: "C-001",
       cust_name: "Northstar Gaming Lounge",
-      pay_terms: "Net 30",
+      pay_terms: "30D",
       is_deleted: false,
       sales_count: 2,
       open_sales_count: 1,
@@ -148,7 +123,7 @@ describe("GET /api/customers/balances (S4-DEV-06)", () => {
   it("filters balance views by search query and returns zeroed summary for a customer with no sales", async () => {
     const admin = makeAdmin(
       [],
-      [{ cust_no: "C-005", cust_name: "Maya Patel", pay_terms: "Net 15", is_deleted: false }],
+      [{ custno: "C-005", custname: "Maya Patel", payterm: "45D", is_deleted: false }],
     );
     requireAppUserMock.mockResolvedValue({
       user: { id: "u-cust", email: "cust@hope.local", full_name: "Cust User", role: "user", blocked: false, status: "Active", must_set_password: false },
@@ -163,7 +138,7 @@ describe("GET /api/customers/balances (S4-DEV-06)", () => {
       {
         cust_no: "C-005",
         cust_name: "Maya Patel",
-        pay_terms: "Net 15",
+        pay_terms: "45D",
         is_deleted: false,
         sales_count: 0,
         open_sales_count: 0,

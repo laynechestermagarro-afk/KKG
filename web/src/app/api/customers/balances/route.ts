@@ -11,23 +11,26 @@ const BALANCE_READ_RIGHTS = [
   "delete_customer",
 ];
 
+// Live HOPE view payment_balance: one row per active sale with its total,
+// payments, balance and due date (sales date + payterm days).
 type SaleBalanceRow = {
-  sale_no: string;
-  cust_no: string;
-  cust_name: string;
-  employee_code: string;
-  salesperson: string;
-  sale_date: string;
-  is_deleted: boolean;
-  total: number | string;
-  paid_total: number | string;
+  transno: string;
+  salesdate: string;
+  custno: string;
+  custname: string | null;
+  payterm: string | null;
+  due_date: string;
+  total_amount: number | string;
+  amount_paid: number | string;
   balance: number | string;
 };
 
+type SalespersonRow = { transno: string; empname: string | null };
+
 type CustomerTermsRow = {
-  cust_no: string;
-  cust_name: string;
-  pay_terms: string;
+  custno: string;
+  custname: string | null;
+  payterm: string | null;
   is_deleted: boolean;
 };
 
@@ -75,53 +78,64 @@ export async function GET(request: Request) {
   const today = new Date().toISOString().slice(0, 10);
 
   let saleQuery = auth.admin
-    .from("sale_balance")
-    .select("sale_no,cust_no,cust_name,employee_code,salesperson,sale_date,is_deleted,total,paid_total,balance")
-    .eq("is_deleted", false)
-    .order("sale_date", { ascending: false })
+    .from("payment_balance")
+    .select("transno,salesdate,custno,custname,payterm,due_date,total_amount,amount_paid,balance")
+    .order("salesdate", { ascending: false })
     .limit(1000);
   if (custNoFilter) {
-    saleQuery = saleQuery.eq("cust_no", custNoFilter);
+    saleQuery = saleQuery.eq("custno", custNoFilter);
+  }
+
+  let salespersonQuery = auth.admin
+    .from("sales_total")
+    .select("transno,empname")
+    .limit(1000);
+  if (custNoFilter) {
+    salespersonQuery = salespersonQuery.eq("custno", custNoFilter);
   }
 
   let customerQuery = auth.admin
     .from("customer")
-    .select("cust_no,cust_name,pay_terms,is_deleted")
-    .order("cust_name")
+    .select("custno,custname,payterm,is_deleted")
+    .order("custname")
     .limit(1000);
   if (custNoFilter) {
-    customerQuery = customerQuery.eq("cust_no", custNoFilter);
+    customerQuery = customerQuery.eq("custno", custNoFilter);
   }
 
-  const [{ data: saleData, error: saleError }, { data: customerData, error: customerError }] = await Promise.all([
-    saleQuery,
-    customerQuery,
-  ]);
+  const [
+    { data: saleData, error: saleError },
+    { data: salespersonData, error: salespersonError },
+    { data: customerData, error: customerError },
+  ] = await Promise.all([saleQuery, salespersonQuery, customerQuery]);
 
-  if (saleError || customerError) {
+  if (saleError || salespersonError || customerError) {
     return NextResponse.json({ error: "Could not load customer balances." }, { status: 500 });
   }
 
-  const customerMap = new Map<string, CustomerTermsRow>();
+  const customerMap = new Map<string, { cust_no: string; cust_name: string; pay_terms: string; is_deleted: boolean }>();
   for (const row of (customerData ?? []) as CustomerTermsRow[]) {
-    customerMap.set(row.cust_no, row);
+    customerMap.set(row.custno, { cust_no: row.custno, cust_name: row.custname ?? "", pay_terms: row.payterm ?? "COD", is_deleted: row.is_deleted });
+  }
+  const salespeople = new Map<string, string>();
+  for (const row of (salespersonData ?? []) as SalespersonRow[]) {
+    salespeople.set(row.transno, row.empname ?? "");
   }
 
   const transactions: TransactionBalanceItem[] = ((saleData ?? []) as SaleBalanceRow[])
-    .filter((row) => !row.is_deleted)
     .map((row) => {
-      const terms = customerMap.get(row.cust_no)?.pay_terms ?? "COD";
-      const total = roundMoney(Number(row.total) || 0);
-      const paid = roundMoney(Number(row.paid_total) || 0);
+      const terms = row.payterm ?? customerMap.get(row.custno)?.pay_terms ?? "COD";
+      const total = roundMoney(Number(row.total_amount) || 0);
+      const paid = roundMoney(Number(row.amount_paid) || 0);
       const balance = Math.max(0, roundMoney(Number(row.balance) || 0));
-      const dueDate = calculateDueDate(row.sale_date, terms);
+      const dueDate = row.due_date ?? calculateDueDate(row.salesdate, terms);
       return {
-        sale_no: row.sale_no,
-        cust_no: row.cust_no,
-        cust_name: row.cust_name,
+        sale_no: row.transno,
+        cust_no: row.custno,
+        cust_name: row.custname ?? "",
         pay_terms: terms,
-        salesperson: row.salesperson,
-        sale_date: row.sale_date,
+        salesperson: salespeople.get(row.transno) ?? "",
+        sale_date: row.salesdate,
         due_date: dueDate,
         total,
         paid_total: paid,

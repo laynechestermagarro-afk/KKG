@@ -12,9 +12,10 @@ vi.mock("@/lib/auth/require-app-user", () => ({
 import { GET } from "./route";
 
 const sampleRows = [
-  { cust_no: "C-001", cust_name: "Northstar Gaming Lounge", address: "123 Main St", pay_terms: "Net 30", is_deleted: false, stamp: "CREATED" },
-  { cust_no: "C-002", cust_name: "PixelPoint Studio", address: "456 Oak Ave", pay_terms: "Net 45", is_deleted: false, stamp: "CREATED" },
-  { cust_no: "C-004", cust_name: "ByteWorks IT Supply", address: "1 Raccoon City Blvd", pay_terms: "Prepaid", is_deleted: true, stamp: "DELETED" },
+  // Rows as the live search_customers function returns them (HOPE columns).
+  { custno: "C0001", custname: "Northstar Gaming", address: "123 Main St", payterm: "30D", is_deleted: false, stamp: "ADD system" },
+  { custno: "C0002", custname: "PixelPoint Studio", address: "456 Oak Ave", payterm: "45D", is_deleted: false, stamp: "ADD system" },
+  { custno: "C0004", custname: "ByteWorks IT Supply", address: "1 Raccoon City Blvd", payterm: "COD", is_deleted: true, stamp: "DELETE system" },
 ];
 
 function makeAuth(role: "superadmin" | "admin" | "user", rpcResult = sampleRows) {
@@ -48,12 +49,12 @@ describe("GET /api/customers (S2-DEV-01)", () => {
     requireAppUserMock.mockResolvedValue(auth);
     hasAnyRightMock.mockResolvedValue(true);
 
-    const res = await GET(new Request("http://localhost/api/customers?q=North&status=All&pay_terms=Net%2030"));
+    const res = await GET(new Request("http://localhost/api/customers?q=North&status=All&pay_terms=30D"));
     expect(res.status).toBe(200);
     expect(auth.admin.rpc).toHaveBeenCalledWith("search_customers", { p_query: "North", p_include_deleted: true });
     const body = await res.json();
     expect(body.customers).toHaveLength(1);
-    expect(body.customers[0].cust_no).toBe("C-001");
+    expect(body.customers[0]).toMatchObject({ cust_no: "C0001", cust_name: "Northstar Gaming", pay_terms: "30D" });
     expect(body.meta).toEqual({ total: 1, canSeeDeleted: true });
   });
 

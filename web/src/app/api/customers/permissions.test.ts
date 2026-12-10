@@ -21,25 +21,25 @@ type Role = "superadmin" | "admin" | "user";
 
 function setupActor(role: Role, grantedRights: string[] = []) {
   const activeRow = {
-    cust_no: "C-001",
-    cust_name: "Northstar Gaming Lounge",
+    custno: "C-001",
+    custname: "Northstar Gaming",
     address: "123 Main St",
-    pay_terms: "Net 30",
+    payterm: "30D",
     is_deleted: false,
     stamp: "CREATED",
   };
   const deletedRow = {
-    cust_no: "C-004",
-    cust_name: "ByteWorks IT Supply",
+    custno: "C-004",
+    custname: "ByteWorks IT Supply",
     address: "1 Raccoon City Blvd",
-    pay_terms: "Prepaid",
+    payterm: "COD",
     is_deleted: true,
     stamp: "DELETED",
   };
 
   const rpc = vi.fn().mockResolvedValue({ data: [activeRow, deletedRow], error: null });
   const from = vi.fn((table: string) => {
-    if (table === "sale") {
+    if (table === "sales") {
       return {
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
@@ -52,7 +52,7 @@ function setupActor(role: Role, grantedRights: string[] = []) {
     }
     return {
       select: vi.fn().mockImplementation((cols: string) => {
-        if (cols === "cust_no") {
+        if (cols === "custno") {
           return Promise.resolve({ data: [activeRow], error: null });
         }
         return {
@@ -66,7 +66,7 @@ function setupActor(role: Role, grantedRights: string[] = []) {
       }),
       insert: vi.fn().mockReturnValue({
         select: vi.fn().mockReturnValue({
-          single: vi.fn().mockResolvedValue({ data: { ...activeRow, cust_no: "C-002" }, error: null }),
+          single: vi.fn().mockResolvedValue({ data: { ...activeRow, custno: "C0002" }, error: null }),
         }),
       }),
       update: vi.fn().mockReturnValue({
@@ -142,7 +142,7 @@ describe("Customer per-action rights matrix (S2-DEV-08)", () => {
   it("rejects unknown PATCH actions with 400 and grants full soft-CRUD to Admin and Superadmin", async () => {
     setupActor("admin");
     expect((await patchCustomer(new Request("http://localhost/api/customers/C-001", { method: "PATCH", body: JSON.stringify({ action: "purge" }) }), { params: Promise.resolve({ customerCode: "C-001" }) })).status).toBe(400);
-    expect((await createCustomer(new Request("http://localhost/api/customers", { method: "POST", body: JSON.stringify({ cust_name: "Admin Co", address: "1 Main St", pay_terms: "Net 30" }) }))).status).toBe(201);
+    expect((await createCustomer(new Request("http://localhost/api/customers", { method: "POST", body: JSON.stringify({ cust_name: "Admin Co", address: "1 Main St", pay_terms: "30D" }) }))).status).toBe(201);
     expect((await deleteCustomerHttp()).status).toBe(405);
   });
 });

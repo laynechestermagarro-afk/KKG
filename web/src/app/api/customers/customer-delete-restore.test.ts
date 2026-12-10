@@ -13,13 +13,13 @@ vi.mock("@/lib/auth/require-app-user", () => ({
 import { PATCH } from "./[customerCode]/route";
 
 function makeAdminMock(options: {
-  existing?: { cust_no: string; cust_name: string; is_deleted: boolean } | null;
-  activeSales?: { sale_no: string }[];
+  existing?: { custno: string; is_deleted: boolean } | null;
+  activeSales?: { transno: string }[];
   updated?: Record<string, unknown> | null;
   updateError?: { code: string } | null;
 }) {
   const from = vi.fn((table: string) => {
-    if (table === "sale") {
+    if (table === "sales") {
       return {
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
@@ -59,8 +59,8 @@ describe("Customer soft delete & restore with child-record checks (S2-DEV-03)", 
 
   it("blocks soft-delete with 409 Conflict when active child sales exist", async () => {
     const admin = makeAdminMock({
-      existing: { cust_no: "C-001", cust_name: "Northstar Gaming Lounge", is_deleted: false },
-      activeSales: [{ sale_no: "T-001" }],
+      existing: { custno: "C0001", is_deleted: false },
+      activeSales: [{ transno: "TR000001" }],
     });
     requireAppUserMock.mockResolvedValue({
       user: { id: "u-admin", email: "admin@hope.local", full_name: "Admin", role: "admin", blocked: false, status: "Active", must_set_password: false },
@@ -83,11 +83,11 @@ describe("Customer soft delete & restore with child-record checks (S2-DEV-03)", 
     expect(writeAuditMock).not.toHaveBeenCalled();
   });
 
-  it("soft-deletes an active customer with no active sales and records DELETE in audit_log", async () => {
+  it("soft-deletes an active customer with no active sales and leaves the audit row to the trigger", async () => {
     const admin = makeAdminMock({
-      existing: { cust_no: "C-005", cust_name: "Maya Patel", is_deleted: false },
+      existing: { custno: "C0005", is_deleted: false },
       activeSales: [],
-      updated: { cust_no: "C-005", cust_name: "Maya Patel", address: "200 Park Ave", pay_terms: "Net 15", is_deleted: true, stamp: "DELETED Admin" },
+      updated: { custno: "C0005", custname: "Maya Patel", address: "200 Park Ave", payterm: "COD", is_deleted: true, stamp: "DELETE del@hope.local" },
     });
     requireAppUserMock.mockResolvedValue({
       user: { id: "u-del", email: "del@hope.local", full_name: "Del User", role: "user", blocked: false, status: "Active", must_set_password: false },
@@ -105,20 +105,16 @@ describe("Customer soft delete & restore with child-record checks (S2-DEV-03)", 
     );
 
     expect(res.status).toBe(200);
-    expect(writeAuditMock).toHaveBeenCalledWith(
-      admin,
-      "u-del",
-      "DELETE",
-      "customer",
-      "C-005",
-      { is_deleted: true, cust_name: "Maya Patel" },
-    );
+    const body = await res.json();
+    expect(body.customer).toMatchObject({ cust_no: "C0005", cust_name: "Maya Patel", is_deleted: true });
+    // The customer trigger writes the DELETE audit row; the route must not add another.
+    expect(writeAuditMock).not.toHaveBeenCalled();
   });
 
-  it("restores a soft-deleted customer with edit_customer right and logs RESTORE", async () => {
+  it("restores a soft-deleted customer with edit_customer right without a duplicate audit row", async () => {
     const admin = makeAdminMock({
-      existing: { cust_no: "C-004", cust_name: "ByteWorks IT Supply", is_deleted: true },
-      updated: { cust_no: "C-004", cust_name: "ByteWorks IT Supply", address: "1 Raccoon City Blvd", pay_terms: "Prepaid", is_deleted: false, stamp: "RESTORED Editor" },
+      existing: { custno: "C0004", is_deleted: true },
+      updated: { custno: "C0004", custname: "ByteWorks IT Supply", address: "1 Raccoon City Blvd", payterm: "COD", is_deleted: false, stamp: "RESTORE edit@hope.local" },
     });
     requireAppUserMock.mockResolvedValue({
       user: { id: "u-edit", email: "edit@hope.local", full_name: "Editor", role: "user", blocked: false, status: "Active", must_set_password: false },
@@ -136,14 +132,9 @@ describe("Customer soft delete & restore with child-record checks (S2-DEV-03)", 
     );
 
     expect(res.status).toBe(200);
-    expect(writeAuditMock).toHaveBeenCalledWith(
-      admin,
-      "u-edit",
-      "RESTORE",
-      "customer",
-      "C-004",
-      { is_deleted: false, cust_name: "ByteWorks IT Supply" },
-    );
+    const body = await res.json();
+    expect(body.customer).toMatchObject({ cust_no: "C0004", is_deleted: false });
+    expect(writeAuditMock).not.toHaveBeenCalled();
   });
 
   it("denies restore to a user who only holds delete_customer", async () => {
@@ -168,7 +159,7 @@ describe("Customer soft delete & restore with child-record checks (S2-DEV-03)", 
 
   it("rejects redundant delete on an already-deleted customer with 409", async () => {
     const admin = makeAdminMock({
-      existing: { cust_no: "C-004", cust_name: "ByteWorks IT Supply", is_deleted: true },
+      existing: { custno: "C0004", is_deleted: true },
     });
     requireAppUserMock.mockResolvedValue({
       user: { id: "u-admin", email: "admin@hope.local", full_name: "Admin", role: "admin", blocked: false, status: "Active", must_set_password: false },

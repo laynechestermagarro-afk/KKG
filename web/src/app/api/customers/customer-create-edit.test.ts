@@ -13,26 +13,29 @@ vi.mock("@/lib/auth/require-app-user", () => ({
 import { POST } from "./route";
 import { PATCH } from "./[customerCode]/route";
 
-describe("Customer create & edit routes with validation and audit logging (S2-DEV-02)", () => {
+// The live HOPE customer table (custno, custname, address, payterm) writes its
+// own stamp and audit_log row in triggers, so the routes only write the row
+// and must not log a second audit entry.
+describe("Customer create & edit routes on the HOPE customer table (S2-DEV-02)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     writeAuditMock.mockResolvedValue(undefined);
   });
 
-  it("creates a customer with auto-generated code and records INSERT in audit_log", async () => {
+  it("creates a customer with the next C0000 code and HOPE column names", async () => {
     const insertedRow = {
-      cust_no: "C-006",
-      cust_name: "Summit Logistics Co.",
+      custno: "C0006",
+      custname: "Summit Logistics Co.",
       address: "410 Harbor Blvd",
-      pay_terms: "Net 30",
+      payterm: "30D",
       is_deleted: false,
-      stamp: "CREATED Admin User 2026-12-09T00:00:00.000Z",
+      stamp: "ADD admin@hope.local 2026-12-09 08:00 AM",
     };
 
     const single = vi.fn().mockResolvedValue({ data: insertedRow, error: null });
     const selectAfterInsert = vi.fn().mockReturnValue({ single });
     const insert = vi.fn().mockReturnValue({ select: selectAfterInsert });
-    const selectCodes = vi.fn().mockResolvedValue({ data: [{ cust_no: "C-005" }], error: null });
+    const selectCodes = vi.fn().mockResolvedValue({ data: [{ custno: "C0005" }, { custno: "C0002" }], error: null });
     const from = vi.fn().mockReturnValue({ select: selectCodes, insert });
 
     requireAppUserMock.mockResolvedValue({
@@ -45,50 +48,53 @@ describe("Customer create & edit routes with validation and audit logging (S2-DE
       new Request("http://localhost/api/customers", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ cust_name: " Summit Logistics Co. ", address: " 410 Harbor Blvd ", pay_terms: "Net 30" }),
+        body: JSON.stringify({ cust_name: " Summit Logistics Co. ", address: " 410 Harbor Blvd ", pay_terms: "30D" }),
       }),
     );
 
     expect(res.status).toBe(201);
+    expect(insert).toHaveBeenCalledWith({ custno: "C0006", custname: "Summit Logistics Co.", address: "410 Harbor Blvd", payterm: "30D" });
     const body = await res.json();
-    expect(body.customer.cust_no).toBe("C-006");
-    expect(writeAuditMock).toHaveBeenCalledWith(
-      expect.anything(),
-      "actor-1",
-      "INSERT",
-      "customer",
-      "C-006",
-      { cust_name: "Summit Logistics Co.", address: "410 Harbor Blvd", pay_terms: "Net 30" },
-    );
-  });
-
-  it("rejects blank customer name or unsupported pay_terms without writing audit_log", async () => {
-    requireAppUserMock.mockResolvedValue({
-      user: { id: "actor-1", email: "admin@hope.local", full_name: "Admin User", role: "admin", blocked: false, status: "Active", must_set_password: false },
-      admin: { from: vi.fn() },
-    });
-    hasAnyRightMock.mockResolvedValue(true);
-
-    const res = await POST(
-      new Request("http://localhost/api/customers", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ cust_no: "C-010", cust_name: "   ", address: "1 Main St", pay_terms: "Net 30" }),
-      }),
-    );
-
-    expect(res.status).toBe(400);
+    expect(body.customer).toMatchObject({ cust_no: "C0006", cust_name: "Summit Logistics Co.", pay_terms: "30D" });
     expect(writeAuditMock).not.toHaveBeenCalled();
   });
 
-  it("edits a customer and records UPDATE in audit_log", async () => {
+  it("rejects blank customer name or unsupported pay_terms", async () => {
+    const from = vi.fn();
+    requireAppUserMock.mockResolvedValue({
+      user: { id: "actor-1", email: "admin@hope.local", full_name: "Admin User", role: "admin", blocked: false, status: "Active", must_set_password: false },
+      admin: { from },
+    });
+    hasAnyRightMock.mockResolvedValue(true);
+
+    const blankName = await POST(
+      new Request("http://localhost/api/customers", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cust_no: "C0010", cust_name: "   ", address: "1 Main St", pay_terms: "30D" }),
+      }),
+    );
+    const badTerms = await POST(
+      new Request("http://localhost/api/customers", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cust_no: "C0010", cust_name: "Acme", address: "1 Main St", pay_terms: "Net 30" }),
+      }),
+    );
+
+    expect(blankName.status).toBe(400);
+    expect(badTerms.status).toBe(400);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("edits a customer using HOPE column names", async () => {
     const updatedRow = {
-      cust_no: "C-001",
-      cust_name: "Northstar Updated",
+      custno: "C0001",
+      custname: "Northstar Updated",
       address: "999 Updated Ave",
-      pay_terms: "Net 45",
+      payterm: "45D",
       is_deleted: false,
-      stamp: "EDITED Admin User 2026-12-09T00:00:00.000Z",
+      stamp: "EDIT editor@hope.local 2026-12-09 08:00 AM",
     };
 
     const maybeSingle = vi.fn().mockResolvedValue({ data: updatedRow, error: null });
@@ -104,23 +110,20 @@ describe("Customer create & edit routes with validation and audit logging (S2-DE
     hasAnyRightMock.mockResolvedValue(true);
 
     const res = await PATCH(
-      new Request("http://localhost/api/customers/C-001", {
+      new Request("http://localhost/api/customers/C0001", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ cust_name: "Northstar Updated", address: "999 Updated Ave", pay_terms: "Net 45" }),
+        body: JSON.stringify({ cust_name: "Northstar Updated", address: "999 Updated Ave", pay_terms: "45D" }),
       }),
-      { params: Promise.resolve({ customerCode: "C-001" }) },
+      { params: Promise.resolve({ customerCode: "C0001" }) },
     );
 
     expect(res.status).toBe(200);
-    expect(writeAuditMock).toHaveBeenCalledWith(
-      expect.anything(),
-      "actor-2",
-      "UPDATE",
-      "customer",
-      "C-001",
-      { cust_name: "Northstar Updated", address: "999 Updated Ave", pay_terms: "Net 45" },
-    );
+    expect(update).toHaveBeenCalledWith({ custname: "Northstar Updated", address: "999 Updated Ave", payterm: "45D" });
+    expect(eq).toHaveBeenCalledWith("custno", "C0001");
+    const body = await res.json();
+    expect(body.customer).toMatchObject({ cust_no: "C0001", cust_name: "Northstar Updated", pay_terms: "45D" });
+    expect(writeAuditMock).not.toHaveBeenCalled();
   });
 
   it("forbids editing when caller lacks edit_customer right", async () => {
@@ -131,15 +134,14 @@ describe("Customer create & edit routes with validation and audit logging (S2-DE
     hasAnyRightMock.mockResolvedValue(false);
 
     const res = await PATCH(
-      new Request("http://localhost/api/customers/C-001", {
+      new Request("http://localhost/api/customers/C0001", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ cust_name: "Blocked Edit", address: "1 Main St", pay_terms: "COD" }),
       }),
-      { params: Promise.resolve({ customerCode: "C-001" }) },
+      { params: Promise.resolve({ customerCode: "C0001" }) },
     );
 
     expect(res.status).toBe(403);
-    expect(writeAuditMock).not.toHaveBeenCalled();
   });
 });
