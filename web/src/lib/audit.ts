@@ -6,8 +6,9 @@
 // the app writes rows itself for changes the triggers don't see (accounts).
 
 export type AuditAction = "ADD" | "EDIT" | "DELETE" | "RESTORE";
+export type AuditActionInput = AuditAction | "INSERT" | "UPDATE";
 
-export type AuditActor = { id: string; email?: string | null };
+export type AuditActor = string | { id: string; email?: string | null };
 
 export type AuditLogInsert = {
   table_name: string;
@@ -20,19 +21,23 @@ export type AuditLogInsert = {
 
 export function buildAuditRow(
   actor: AuditActor,
-  action: AuditAction,
+  action: AuditActionInput,
   tableName: string,
   recordKey: string,
   newValues: Record<string, unknown> | null = null,
   oldValues: Record<string, unknown> | null = null,
 ): AuditLogInsert {
+  const normalizedAction: AuditAction =
+    action === "INSERT" ? "ADD" : action === "UPDATE" ? "EDIT" : action;
+  const actorLabel =
+    typeof actor === "string" ? actor.trim() : (actor.email?.trim() || actor.id);
   return {
     table_name: tableName.slice(0, 30),
-    action,
+    action: normalizedAction,
     record_key: recordKey.slice(0, 60),
-    old_values: action === "ADD" ? null : oldValues,
+    old_values: normalizedAction === "ADD" ? null : oldValues,
     new_values: newValues,
-    action_by: (actor.email?.trim() || actor.id).slice(0, 50),
+    action_by: actorLabel.slice(0, 50),
   };
 }
 
