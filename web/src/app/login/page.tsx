@@ -72,15 +72,6 @@ function LoginForm() {
         setIsSubmitting(false);
         return;
       }
-      if (process.env.NODE_ENV === "development") {
-        const previewResponse = await fetch("/api/auth/dev-login", { method: "DELETE" });
-        if (!previewResponse.ok) {
-          await supabase.auth.signOut();
-          setError("Could not leave local preview. Please try signing in again.");
-          setIsSubmitting(false);
-          return;
-        }
-      }
       if (appUser.must_set_password) { router.push("/set-password?first=1"); return; }
     }
     router.push("/");
