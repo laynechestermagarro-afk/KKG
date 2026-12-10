@@ -147,21 +147,22 @@ type DeleteConfirmation =
   | { kind: "price"; entry: PriceEntry; productName: string };
 
 
-const navItems: { label: ModuleName; icon: string }[] = [
-  { label: "Dashboard", icon: "grid" },
-  { label: "Customers", icon: "users" },
-  { label: "Products", icon: "box" },
-  { label: "Human Resources", icon: "briefcase" },
-  { label: "Sales", icon: "cart" },
-  { label: "Payments", icon: "wallet" },
-  { label: "Reports", icon: "chart" },
-  { label: "User Management", icon: "shield" },
-  { label: "System Settings", icon: "settings" },
+const navItems: { label: ModuleName; displayLabel: string; description: string; icon: string; group: "Overview" | "Operations" | "Administration" }[] = [
+  { label: "Dashboard", displayLabel: "Dashboard", description: "Live operations, sales & account metrics", icon: "grid", group: "Overview" },
+  { label: "Customers", displayLabel: "Customers", description: "Customer directory, accounts & payment terms", icon: "users", group: "Operations" },
+  { label: "Products", displayLabel: "Products", description: "Product catalog & effective-date pricing", icon: "box", group: "Operations" },
+  { label: "Sales", displayLabel: "Sales", description: "Itemized transactions & sales orders", icon: "cart", group: "Operations" },
+  { label: "Payments", displayLabel: "Payments", description: "Payment receipts & customer balances", icon: "wallet", group: "Operations" },
+  { label: "Human Resources", displayLabel: "Human Resources", description: "Departments, jobs, employees & history", icon: "briefcase", group: "Operations" },
+  { label: "Reports", displayLabel: "Reports", description: "Business analytics, PDF exports & audit logs", icon: "chart", group: "Administration" },
+  { label: "User Management", displayLabel: "User Management", description: "Account approvals & module permissions", icon: "shield", group: "Administration" },
+  { label: "System Settings", displayLabel: "System Settings", description: "Organization profile & system configuration", icon: "settings", group: "Administration" },
 ];
 
 function Icon({ name, size = 18 }: { name: string; size?: number }) {
   const paths: Record<string, ReactNode> = {
     grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
+    cpu: <><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></>,
     users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
     box: <><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></>,
     briefcase: <><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16M2 12h20"/></>,
@@ -198,6 +199,8 @@ export default function WorkspaceClient({
   const [activeModule, setActiveModule] = useState<ModuleName>("Dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState("");
   const [customerQuery, setCustomerQuery] = useState("");
   const [customerTab, setCustomerTab] = useState<"Active" | "Inactive" | "All">("Active");
   const [customerTermsFilter, setCustomerTermsFilter] = useState<string>("All");
@@ -735,66 +738,375 @@ export default function WorkspaceClient({
     );
   }
 
+  const dashboardToday = getTodayDate();
+  const activeCustomersCount = customers.filter((customer) => customer.status === "Active").length;
+  const activeProductsList = products.filter((product) => product.status === "Active");
+  const unpricedActiveProducts = activeProductsList.filter((product) => !getPriceEntryAsOf(priceEntries, product.code, dashboardToday)).length;
+  const activeSalesList = sales.filter((sale) => sale.status !== "Inactive");
+  const totalSalesRevenue = calculateSaleTotal(activeSalesList.map((sale) => ({ quantity: 1, unitPrice: sale.total })));
+  const totalCollectedRevenue = payments.reduce((sum, payment) => sum + payment.amount, 0);
+  const openSalesCount = activeSalesList.filter((sale) => {
+    const salePayments = payments.filter((payment) => payment.saleCode === sale.code);
+    return calculateBalance(sale.total, salePayments) > 0;
+  }).length;
+  const totalOutstandingRevenue = Math.max(0, totalSalesRevenue - totalCollectedRevenue);
+  const collectionPercent = totalSalesRevenue > 0
+    ? Math.min(100, Math.round((totalCollectedRevenue / totalSalesRevenue) * 100))
+    : 100;
+
+  const formatMoneyCompact = (amount: number) => new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: amount >= 1000 ? 0 : 2,
+  }).format(amount);
+
+  const formatShortDate = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+
+  useEffect(() => {
+    function handleCommandShortcut(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandOpen((open) => {
+          if (open) setCommandQuery("");
+          return !open;
+        });
+      } else if (event.key === "Escape") {
+        setCommandOpen(false);
+        setCommandQuery("");
+      }
+    }
+    window.addEventListener("keydown", handleCommandShortcut);
+    return () => window.removeEventListener("keydown", handleCommandShortcut);
+  }, []);
+
   const kpis = [
-    { label: "Customers", value: "1,248", change: "+12.5%", icon: "users", color: "bg-blue-50 text-blue-600" },
-    { label: "Products", value: "386", change: "+8.2%", icon: "box", color: "bg-violet-50 text-violet-600" },
-    { label: "Open Orders", value: "94", change: "+5.4%", icon: "cart", color: "bg-amber-50 text-amber-600" },
-    { label: "Revenue", value: "$84.2k", change: "+18.7%", icon: "chart", color: "bg-emerald-50 text-emerald-600" },
+    {
+      label: "Active Customers",
+      value: String(activeCustomersCount),
+      detail: `${customers.length} total customer accounts`,
+      icon: "users",
+      color: "bg-sky-50 text-sky-600 ring-1 ring-cyan-400/25",
+      accentBar: "from-cyan-400 to-sky-500",
+    },
+    {
+      label: "Active Products",
+      value: String(activeProductsList.length),
+      detail: unpricedActiveProducts > 0 ? `${unpricedActiveProducts} needing an effective price` : "All active products priced",
+      icon: "box",
+      color: "bg-indigo-50 text-indigo-600 ring-1 ring-indigo-400/25",
+      accentBar: "from-indigo-400 to-violet-500",
+    },
+    {
+      label: "Sales Orders",
+      value: String(activeSalesList.length),
+      detail: openSalesCount > 0 ? `${openSalesCount} with balance due` : "All orders settled",
+      icon: "cart",
+      color: "bg-amber-50 text-amber-600 ring-1 ring-amber-400/25",
+      accentBar: "from-amber-400 to-orange-500",
+    },
+    {
+      label: "Total Revenue",
+      value: formatMoneyCompact(totalSalesRevenue),
+      detail: `${formatMoneyCompact(totalCollectedRevenue)} collected`,
+      icon: "chart",
+      color: "bg-emerald-50 text-emerald-600 ring-1 ring-emerald-400/25",
+      accentBar: "from-emerald-400 to-teal-500",
+    },
   ];
 
-  const activity = [
-    { ref: "T-1024", customer: "Acme Corporation", detail: "Industrial supplies", amount: "$8,450", status: "Completed", time: "10 min ago" },
-    { ref: "T-1023", customer: "Globex Industries", detail: "Hardware components", amount: "$4,280", status: "Processing", time: "28 min ago" },
-    { ref: "T-1022", customer: "Soylent Corporation", detail: "Office equipment", amount: "$2,145", status: "Completed", time: "1 hr ago" },
-    { ref: "T-1021", customer: "Initech", detail: "Safety products", amount: "$980", status: "Pending", time: "2 hrs ago" },
+  const recentOrders = [...activeSalesList]
+    .sort((left, right) => right.saleDate.localeCompare(left.saleDate))
+    .slice(0, 6)
+    .map((sale) => {
+      const paid = payments
+        .filter((payment) => payment.saleCode === sale.code)
+        .reduce((sum, payment) => sum + payment.amount, 0);
+      const balance = calculateBalance(sale.total, [{ amount: paid }]);
+      const status = balance <= 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid";
+      const firstItem = sale.lineItems[0]?.description;
+      const summary = firstItem
+        ? sale.lineItems.length > 1
+          ? `${firstItem} +${sale.lineItems.length - 1} more`
+          : firstItem
+        : `${sale.lineItems.length || 0} line items`;
+      return {
+        code: sale.code,
+        customer: sale.customerName,
+        detail: summary,
+        amount: formatMoneyCompact(sale.total),
+        status,
+        date: formatShortDate(sale.saleDate),
+      };
+    });
+
+  const shopAlerts = [
+    ...(unpricedActiveProducts > 0
+      ? [`${unpricedActiveProducts} active product${unpricedActiveProducts === 1 ? "" : "s"} missing a current price.`]
+      : []),
+    ...(openSalesCount > 0
+      ? [`${openSalesCount} open order${openSalesCount === 1 ? "" : "s"} totaling ${formatMoneyCompact(totalOutstandingRevenue)} remaining due.`]
+      : []),
   ];
+
+  const activeNavMeta = navItems.find((item) => item.label === activeModule) ?? navItems[0];
 
   function renderDashboard() {
     return (
       <div className="mx-auto max-w-[1500px] space-y-6 p-5 md:p-8">
-        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="mb-2 inline-flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#0f766e]"><span className="h-1.5 w-1.5 rounded-full bg-[#14b8a6]"/>Business snapshot</div>
-            <h1 className="text-[25px] font-bold tracking-tight text-slate-900 md:text-[28px]">Welcome, {currentUser.name || "User"}</h1>
-            <p className="mt-1.5 text-[11px] text-slate-500">A clear view of your operations, activity, and performance.</p>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={() => selectModule("Sales")} className="inline-flex h-9 items-center gap-2 rounded-[9px] border border-slate-200 bg-white px-3 text-[10px] font-bold text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,.03)] transition hover:border-blue-200 hover:bg-blue-50/50 hover:text-blue-700"><Icon name="cart" size={14}/>View orders</button>
-            <button onClick={() => selectModule("Reports")} className="inline-flex h-9 items-center gap-2 rounded-[9px] bg-[#2563eb] px-3.5 text-[10px] font-bold text-white shadow-[0_5px_13px_rgba(37,99,235,.16)] transition hover:bg-[#1d4ed8]"><Icon name="chart" size={14}/>View reports</button>
-          </div>
-        </section>
-
-        <section aria-labelledby="workspace-modules-heading">
-          <div className="mb-3"><h2 id="workspace-modules-heading" className="text-[11px] font-bold text-slate-700">Your modules</h2><p className="mt-1 text-[9px] text-slate-400">Available areas for your account.</p></div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {visibleItems.filter((item) => item.label !== "Dashboard").map((item) => <button key={item.label} type="button" onClick={() => selectModule(item.label)} className="group flex min-h-[86px] items-center gap-3 rounded-[12px] border border-[#e7eaf0] bg-white p-4 text-left shadow-[0_3px_12px_rgba(15,23,42,.025)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-100"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-blue-50 text-blue-700"><Icon name={item.icon} size={18}/></span><span className="min-w-0 flex-1"><span className="block text-[11px] font-bold text-slate-800">{item.label}</span><span className="mt-1 block text-[9px] text-slate-400">Open {item.label.toLowerCase()}</span></span><span aria-hidden="true" className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-600">→</span></button>)}
+        <section
+          data-dashboard-hero
+          className="kkg-circuit-grid relative overflow-hidden rounded-[20px] border border-sky-400/20 px-6 py-6 text-white sm:px-8 sm:py-7"
+        >
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-sky-400/20 blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute bottom-[-5rem] left-[32%] h-52 w-52 rounded-full bg-cyan-400/15 blur-3xl" />
+          <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-4">
+              <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-[15px] bg-gradient-to-br from-[#38bdf8] via-[#2563eb] to-[#0f766e] text-[24px] font-black text-white shadow-[0_10px_28px_rgba(37,99,235,0.38)] ring-1 ring-white/20 sm:inline-flex">
+                H
+              </span>
+              <div>
+                <div className="inline-flex items-center gap-2 rounded-full border border-sky-400/25 bg-sky-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+                  Hope Technologies ERP · Live Workspace
+                </div>
+                <h1 className="mt-2.5 text-[26px] font-bold tracking-tight text-white md:text-[30px]">
+                  Welcome back, {currentUser.name || "User"}
+                </h1>
+                <p className="mt-1.5 max-w-[600px] text-[13px] text-slate-300">
+                  A clear view of your customers, catalog, sales transactions, balances, and operations in real time.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              {allowedModules.includes("Sales") && canRight("add_sale") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    selectModule("Sales");
+                    startSaleDraft();
+                  }}
+                  className="inline-flex h-11 items-center gap-2 rounded-[11px] bg-sky-500 px-4 text-[12px] font-bold text-white shadow-[0_8px_22px_rgba(14,165,233,0.35)] transition hover:bg-sky-400"
+                >
+                  <Icon name="cart" size={15} />
+                  New Sale
+                </button>
+              )}
+              {allowedModules.includes("Products") && canRight("add_product") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    selectModule("Products");
+                    setProductFormError("");
+                    setProductModal(null);
+                    setIsAddingProduct(true);
+                  }}
+                  className="inline-flex h-11 items-center gap-2 rounded-[11px] border border-white/20 bg-white/10 px-4 text-[12px] font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
+                >
+                  <Icon name="box" size={15} />
+                  Add Product
+                </button>
+              )}
+              {allowedModules.includes("Reports") && (
+                <button
+                  type="button"
+                  onClick={() => selectModule("Reports")}
+                  className="inline-flex h-11 items-center gap-2 rounded-[11px] border border-white/15 bg-slate-900/40 px-4 text-[12px] font-semibold text-sky-100 transition hover:bg-slate-900/70"
+                >
+                  <Icon name="chart" size={15} />
+                  View Reports
+                </button>
+              )}
+            </div>
           </div>
         </section>
 
         <section aria-labelledby="dashboard-kpi-heading">
-          <div className="mb-3 flex items-center justify-between gap-3"><h2 id="dashboard-kpi-heading" className="text-[11px] font-bold text-slate-700">Key indicators</h2><span className="text-[9px] text-slate-400">Compared with last month</span></div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {kpis.map((item) => (
-            <article key={item.label} className="flex items-start justify-between rounded-[12px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)] transition hover:border-slate-300 md:p-5">
-              <div><div className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400">{item.label}</div><div className="mt-1.5 text-[23px] font-bold tracking-tight text-slate-900">{item.value}</div><div className="mt-1.5 inline-flex items-center gap-1 text-[9px] font-semibold text-emerald-700"><span aria-hidden="true">↗</span>{item.change}<span className="font-normal text-slate-400">vs last month</span></div></div>
-              <div className={`flex h-9 w-9 items-center justify-center rounded-[10px] ${item.color}`}><Icon name={item.icon} size={17}/></div>
-            </article>
-          ))}
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 id="dashboard-kpi-heading" className="text-[14px] font-bold text-slate-800">Key Indicators</h2>
+            <span className="font-mono text-[11px] font-medium text-slate-500">LIVE TELEMETRY</span>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {kpis.map((item) => (
+              <article key={item.label} className="relative overflow-hidden rounded-[16px] border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-cyan-400/40">
+                <div aria-hidden="true" className={`absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r ${item.accentBar} opacity-80`} />
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{item.label}</div>
+                    <div className="mt-2 font-mono text-[28px] font-extrabold tracking-tight tabular-nums text-slate-900">{item.value}</div>
+                    <div className="mt-1.5 text-[11px] font-medium text-slate-500">{item.detail}</div>
+                  </div>
+                  <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] ${item.color}`}>
+                    <Icon name={item.icon} size={18} />
+                  </div>
+                </div>
+              </article>
+            ))}
           </div>
         </section>
 
-        <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_270px]">
-          <article className="overflow-hidden rounded-[13px] border border-[#e7eaf0] bg-white shadow-[0_3px_12px_rgba(15,23,42,.025)]">
+        <section className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
+          <article className="overflow-hidden rounded-[16px] border border-slate-200 bg-white">
             <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-              <div><h2 className="text-[12px] font-bold text-slate-800">Recent orders</h2><p className="mt-0.5 text-[9px] text-slate-400">The latest transactions across your workspace.</p></div>
-              <button onClick={() => selectModule("Sales")} className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2 text-[9px] font-bold text-[#2563eb] transition hover:bg-blue-50">All orders <span aria-hidden="true">→</span></button>
+              <div>
+                <h2 className="text-[15px] font-bold text-slate-900">Recent Orders</h2>
+                <p className="mt-0.5 text-[12px] text-slate-500">The latest transactions across your workspace.</p>
+              </div>
+              {allowedModules.includes("Sales") && (
+                <button type="button" onClick={() => selectModule("Sales")} className="inline-flex h-9 items-center gap-1 rounded-[9px] px-3 text-[12px] font-bold text-sky-700 transition hover:bg-sky-50">
+                  All orders <span aria-hidden="true">→</span>
+                </button>
+              )}
             </div>
-            <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left"><thead><tr className="h-9 bg-[#f8fafc] text-[8px] font-bold uppercase tracking-[0.1em] text-slate-400"><th className="px-5">Order</th><th className="px-3">Customer</th><th className="px-3">Description</th><th className="px-3">Amount</th><th className="px-3">Status</th><th className="px-5">Updated</th></tr></thead><tbody>{activity.map((row) => <tr key={row.ref} className="h-[54px] border-t border-slate-100 text-[10px] transition hover:bg-slate-50/70"><td className="px-5 font-bold text-[#2563eb]">{row.ref}</td><td className="px-3 font-semibold text-slate-700">{row.customer}</td><td className="px-3 text-slate-500">{row.detail}</td><td className="px-3 font-bold text-slate-800">{row.amount}</td><td className="px-3"><span className={`inline-flex rounded-full px-2 py-1 text-[8px] font-bold ${row.status === "Completed" ? "bg-emerald-50 text-emerald-700" : row.status === "Processing" ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-700"}`}>{row.status}</span></td><td className="px-5 text-slate-400">{row.time}</td></tr>)}</tbody></table></div>
+            {recentOrders.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[660px] text-left">
+                  <thead>
+                    <tr className="h-10 bg-slate-50 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">
+                      <th className="px-5">Order</th>
+                      <th className="px-3">Customer</th>
+                      <th className="px-3">Items</th>
+                      <th className="px-3 text-right">Total</th>
+                      <th className="px-3">Payment</th>
+                      <th className="px-5">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recentOrders.map((row) => (
+                      <tr key={row.code} className="h-[56px] border-t border-slate-100 text-[12px] transition hover:bg-sky-50/40">
+                        <td className="px-5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              selectModule("Sales");
+                              setSelectedSaleCode(row.code);
+                            }}
+                            className="font-mono font-bold text-sky-700 hover:underline"
+                          >
+                            {row.code}
+                          </button>
+                        </td>
+                        <td className="px-3 font-semibold text-slate-800">{row.customer}</td>
+                        <td className="max-w-[240px] truncate px-3 text-slate-600">{row.detail}</td>
+                        <td className="px-3 text-right font-bold text-slate-900">{row.amount}</td>
+                        <td className="px-3">
+                          <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${row.status === "Paid" ? "bg-emerald-50 text-emerald-700" : row.status === "Partial" ? "bg-sky-50 text-sky-700" : "bg-amber-50 text-amber-700"}`}>
+                            {row.status}
+                          </span>
+                        </td>
+                        <td className="px-5 text-slate-500">{row.date}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="px-6 py-12 text-center">
+                <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-sky-50 text-sky-600">
+                  <Icon name="cart" size={20} />
+                </span>
+                <p className="mt-3 text-[13px] font-bold text-slate-800">No sales recorded yet</p>
+                <p className="mt-1 text-[12px] text-slate-500">Create your first sale to see live order activity here.</p>
+                {allowedModules.includes("Sales") && canRight("add_sale") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      selectModule("Sales");
+                      startSaleDraft();
+                    }}
+                    className="mt-4 inline-flex h-10 items-center gap-2 rounded-[10px] bg-[#2563eb] px-4 text-[12px] font-bold text-white"
+                  >
+                    + Create first sale
+                  </button>
+                )}
+              </div>
+            )}
           </article>
-          <aside className="rounded-[13px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
-            <div><h2 className="text-[12px] font-bold text-slate-800">Quick actions</h2><p className="mt-0.5 text-[9px] text-slate-400">Go straight to a workspace tool.</p></div>
-            <div className="mt-3 space-y-1.5">{([["users","Add customer","Customers","add_customer"],["box","Add product","Products","add_product"],["cart","Create sale","Sales","add_sale"],["chart","Generate report","Reports",null]] as [string, string, ModuleName, string | null][]).filter(([,,module,right]) => allowedModules.includes(module) && (!right || canRight(right))).map(([icon,label,module]) => <button key={label} onClick={() => selectModule(module)} className="group flex h-10 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[10px] font-semibold text-slate-600 transition hover:bg-blue-50/70 hover:text-[#1d4ed8]"><span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-slate-50 text-slate-500 transition group-hover:bg-white group-hover:text-[#2563eb]"><Icon name={icon} size={14}/></span><span className="flex-1">{label}</span><span aria-hidden="true" className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-500">→</span></button>)}</div>
-          </aside>
+
+          <div className="space-y-4">
+            <aside className="rounded-[16px] border border-slate-200 bg-white p-5">
+              <h2 className="text-[14px] font-bold text-slate-900">Quick Actions</h2>
+              <p className="mt-0.5 text-[11px] text-slate-500">Go straight to a workspace tool.</p>
+              <div className="mt-3.5 space-y-2">
+                {([
+                  ["cart", "Create sale", "Sales", "add_sale"],
+                  ["box", "Add product", "Products", "add_product"],
+                  ["users", "Add customer", "Customers", "add_customer"],
+                  ["wallet", "Record payment", "Payments", "edit_sale"],
+                  ["chart", "Generate report", "Reports", null],
+                ] as [string, string, ModuleName, string | null][])
+                  .filter(([, , module, right]) => allowedModules.includes(module) && (!right || canRight(right)))
+                  .map(([icon, label, module]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => {
+                        selectModule(module);
+                        if (label === "Create sale") startSaleDraft();
+                        if (label === "Add product") { setProductFormError(""); setProductModal(null); setIsAddingProduct(true); }
+                        if (label === "Add customer") { setCustomerFormError(""); setCustomerModal(null); setIsAddingCustomer(true); }
+                      }}
+                      className="group flex h-11 w-full items-center gap-3 rounded-[11px] border border-slate-100 bg-slate-50/70 px-3 text-left text-[12px] font-semibold text-slate-700 transition hover:border-sky-200 hover:bg-sky-50/70 hover:text-sky-800"
+                    >
+                      <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-white text-slate-500 shadow-sm transition group-hover:text-sky-600">
+                        <Icon name={icon} size={15} />
+                      </span>
+                      <span className="flex-1">{label}</span>
+                      <span aria-hidden="true" className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-sky-600">→</span>
+                    </button>
+                  ))}
+              </div>
+            </aside>
+
+            <aside className="rounded-[16px] border border-slate-200 bg-white p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[14px] font-bold text-slate-900">Payment Collection</h2>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">{collectionPercent}%</span>
+              </div>
+              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-500 transition-all" style={{ width: `${collectionPercent}%` }} />
+              </div>
+              <dl className="mt-4 space-y-2 text-[12px]">
+                <div className="flex justify-between">
+                  <dt className="text-slate-500">Collected</dt>
+                  <dd className="font-bold text-emerald-700">{formatMoneyCompact(totalCollectedRevenue)}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-slate-500">Outstanding</dt>
+                  <dd className="font-bold text-slate-900">{formatMoneyCompact(totalOutstandingRevenue)}</dd>
+                </div>
+              </dl>
+            </aside>
+          </div>
+        </section>
+
+        <section aria-labelledby="workspace-modules-heading">
+          <div className="mb-3">
+            <h2 id="workspace-modules-heading" className="text-[14px] font-bold text-slate-800">Your Modules</h2>
+            <p className="mt-0.5 text-[12px] text-slate-500">Available areas for your account.</p>
+          </div>
+          <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+            {visibleItems.filter((item) => item.label !== "Dashboard").map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => selectModule(item.label)}
+                className="group flex min-h-[92px] items-center gap-3.5 rounded-[15px] border border-slate-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-100"
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-sky-50 text-sky-700 ring-1 ring-sky-100 transition group-hover:bg-sky-600 group-hover:text-white">
+                  <Icon name={item.icon} size={19} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-bold text-slate-900">{item.displayLabel}</span>
+                  <span className="mt-0.5 block text-[11px] leading-4 text-slate-500">{item.description}</span>
+                </span>
+                <span aria-hidden="true" className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-sky-600">→</span>
+              </button>
+            ))}
+          </div>
         </section>
       </div>
     );
@@ -829,7 +1141,7 @@ export default function WorkspaceClient({
       <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Relationships / directory</p>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Relationships / directory</p>
             <h1 className="mt-1 text-[24px] font-bold tracking-[-.04em] text-slate-900">Customers</h1>
             <p className="mt-1 text-[12px] text-slate-500">Keep customer records and payment terms clear and up to date.</p>
           </div>
@@ -1064,7 +1376,7 @@ export default function WorkspaceClient({
       <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Catalog / product pricing</p>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Catalog / product pricing</p>
             <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Products</h1>
             <p className="mt-1 text-[11px] text-slate-500">Manage product details and review prices by effective date.</p>
           </div>
@@ -1431,7 +1743,7 @@ export default function WorkspaceClient({
       <div data-sprint4-screen="sales" className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Transactions / sales</p>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Transactions / sales</p>
             <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Sales</h1>
             <p className="mt-1 text-[11px] text-slate-500">Review transactions and create sales with itemized product lines.</p>
           </div>
@@ -1656,7 +1968,7 @@ export default function WorkspaceClient({
       <div data-sprint4-screen="payments" className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#0f766e]">Finance / accounts receivable</p>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Finance / accounts receivable</p>
             <h1 className="mt-2 text-[24px] font-bold tracking-tight text-slate-900">Payments &amp; balances</h1>
             <p className="mt-1 text-[11px] text-slate-500">Review payment history and customer balances from recorded sales.</p>
           </div>
@@ -1782,41 +2094,280 @@ export default function WorkspaceClient({
       />;
     }
     if (activeModule === "Reports") return <ReportCenter role={role} grantedRights={grantedRights}/>;
-    const content = {
-      "System Settings": { title: "System Settings", columns: ["Setting","Value","Action"], rows: [["Organization","Hope, Inc.","Edit"],["Currency","USD","Edit"],["Audit Logging","Enabled","Edit"]] },
-    };
-    const page = content["System Settings"];
-
     if (activeModule === "User Management") return <UserManagementScreen role={role}/>;
-    return <div className="p-4 md:p-7 max-w-[1500px] mx-auto"><div className="bg-white border border-slate-200 rounded-lg overflow-hidden"><div className="h-16 px-5 flex items-center justify-between border-b border-slate-100"><h1 className="text-[14px] font-bold text-slate-800">{page.title}</h1>{activeModule !== "System Settings" && <button className="h-9 px-3 rounded-md bg-[#2f73df] text-white text-[11px] font-bold">+ {activeModule === "Sales" ? "New Sale" : "Add Item"}</button>}</div><div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left"><thead><tr className="h-10 bg-slate-50 text-[9px] uppercase tracking-[0.08em] text-slate-400">{page.columns.map((column) => <th key={column} className="px-5">{column}</th>)}</tr></thead><tbody>{page.rows.map((row) => <tr key={row[0]} className="h-[58px] border-t border-slate-100 text-[11px]">{row.map((cell,index) => <td key={`${row[0]}-${index}`} className={`px-5 ${index === 0 ? "font-bold text-slate-700" : "text-slate-500"}`}>{cell}</td>)}</tr>)}</tbody></table></div></div></div>;
+
+    const settingsRows = [
+      ["Organization", "Hope, Inc.", "Active"],
+      ["Platform", "Hope Technologies ERP", "Active"],
+      ["Currency", "USD ($)", "Configured"],
+      ["Authentication", "Email Confirmation + Google OAuth", "Enabled"],
+      ["Audit Logging", "Automatic database change tracking", "Enabled"],
+    ];
+
+    return (
+      <div className="mx-auto max-w-[1500px] space-y-5 p-5 md:p-8">
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Workspace Configuration</p>
+            <h1 className="mt-1 text-[24px] font-bold tracking-tight text-slate-900">System Settings</h1>
+            <p className="mt-1 text-[12px] text-slate-500">Organization profile, authentication, and operational defaults for Hope, Inc.</p>
+          </div>
+        </section>
+
+        <section className="overflow-hidden rounded-[16px] border border-slate-200 bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-gradient-to-br from-[#38bdf8] via-[#2563eb] to-[#0f766e] text-[18px] font-black text-white shadow-[0_8px_20px_rgba(37,99,235,0.24)]">H</span>
+              <div>
+                <div className="text-[15px] font-bold text-slate-900 leading-tight">Hope, Inc. ERP</div>
+                <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-sky-700">Business system</div>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              System Operational
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-left">
+              <thead>
+                <tr className="h-10 bg-slate-50 text-[10px] uppercase tracking-[0.08em] text-slate-500">
+                  <th className="px-6">Setting</th>
+                  <th className="px-6">Value</th>
+                  <th className="px-6 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {settingsRows.map(([setting, value, status]) => (
+                  <tr key={setting} className="h-[58px] border-t border-slate-100 text-[12px]">
+                    <td className="px-6 font-bold text-slate-800">{setting}</td>
+                    <td className="px-6 text-slate-600">{value}</td>
+                    <td className="px-6 text-right">
+                      <span className="inline-flex rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-700">{status}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    );
   }
 
+  const commandEntries = [
+    ...visibleItems.map((item) => ({
+      id: `nav-${item.label}`,
+      group: "Modules",
+      label: item.displayLabel,
+      hint: item.description,
+      icon: item.icon,
+      run: () => selectModule(item.label),
+    })),
+    ...(allowedModules.includes("Sales") && canRight("add_sale")
+      ? [{ id: "act-sale", group: "Quick Actions", label: "Create new sale", hint: "Open a new itemized sales order", icon: "cart", run: () => { selectModule("Sales"); startSaleDraft(); } }]
+      : []),
+    ...(allowedModules.includes("Products") && canRight("add_product")
+      ? [{ id: "act-product", group: "Quick Actions", label: "Add new product", hint: "Create a new catalog record", icon: "box", run: () => { selectModule("Products"); setProductFormError(""); setProductModal(null); setIsAddingProduct(true); } }]
+      : []),
+    ...(allowedModules.includes("Customers") && canRight("add_customer")
+      ? [{ id: "act-customer", group: "Quick Actions", label: "Add new customer", hint: "Create a new customer profile", icon: "users", run: () => { selectModule("Customers"); setCustomerFormError(""); setCustomerModal(null); setIsAddingCustomer(true); } }]
+      : []),
+  ].filter((entry) => {
+    const q = commandQuery.trim().toLowerCase();
+    if (!q) return true;
+    return `${entry.label} ${entry.hint} ${entry.group}`.toLowerCase().includes(q);
+  });
+
+  const navGroups: ("Overview" | "Operations" | "Administration")[] = ["Overview", "Operations", "Administration"];
+
   return (
-    <main className="min-h-screen bg-[#f5f6fa] font-sans text-[#1e293b]">
-      <aside className={`fixed inset-y-0 left-0 z-40 w-[236px] bg-[#151a2d] text-slate-300 transition-transform lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
-        <div className="h-[76px] flex items-center px-6 border-b border-white/[0.06]"><div className="w-10 h-10 rounded-[12px] bg-gradient-to-br from-[#2563eb] to-[#0f766e] text-white flex items-center justify-center font-black mr-3 shadow-[0_8px_24px_rgba(37,99,235,.28)]">H</div><div><div className="text-[14px] font-bold text-white leading-tight">Hope, Inc. ERP</div><div className="text-[9px] uppercase tracking-[0.2em] text-[#9ba3b8] mt-1.5">Business system</div></div></div>
-        <nav className="py-5 px-4 space-y-1.5">{visibleItems.map((item) => <button key={item.label} onClick={() => selectModule(item.label)} className={`w-full h-11 px-3.5 rounded-[10px] flex items-center gap-3 text-[12.5px] text-left transition-all ${activeModule === item.label ? "bg-[#2563eb] text-white shadow-[0_8px_20px_rgba(37,99,235,.18)]" : "text-[#aab1c3] hover:bg-white/[0.055] hover:text-white"}`}><Icon name={item.icon} size={17}/><span>{item.label}</span></button>)}</nav>
-      </aside>
-      {sidebarOpen && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-slate-950/30 lg:hidden" onClick={() => setSidebarOpen(false)} />}
-      <section className="lg:ml-[236px] min-h-screen">
-        <header className="flex h-[76px] items-center justify-between border-b border-[#eceef3] bg-white/95 px-5 backdrop-blur md:px-8">
-          <div className="flex items-center gap-3">
-            <button type="button" aria-label="Open navigation" className="flex h-9 w-9 items-center justify-center rounded-[9px] border border-slate-200 lg:hidden" onClick={() => setSidebarOpen(true)}><Icon name="grid" size={16}/></button>
-            <div><div className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400">Workspace</div><div className="mt-0.5 text-[14px] font-bold text-slate-800">{activeModule}</div></div>
+    <main data-erp-theme="workspace" className="min-h-screen bg-[#060911] font-sans text-[#f1f5f9]">
+      <aside className={`erp-command-grid fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col bg-[#070b14] text-slate-300 transition-transform lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        <div className="flex h-[78px] items-center gap-3 border-b border-white/[0.08] px-5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-[#22d3ee] via-[#4f46e5] to-[#0f766e] text-[17px] font-black text-white shadow-[0_8px_24px_rgba(34,211,238,0.28)] ring-1 ring-white/20">H</span>
+          <div className="min-w-0">
+            <div className="truncate text-[14px] font-bold leading-tight text-white">Hope, Inc. ERP</div>
+            <div className="mt-1 font-mono text-[9px] font-semibold uppercase tracking-[0.2em] text-cyan-300/80">Command Center</div>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="relative">
-              <button type="button" aria-label="Notifications" aria-expanded={notificationsOpen} aria-controls="notifications-panel" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eceef3] text-slate-500 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400" onClick={() => setNotificationsOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Escape") setNotificationsOpen(false); }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-              </button>
-              <div id="notifications-panel" role="status" aria-live="polite" hidden={!notificationsOpen} className="absolute right-0 top-full z-20 mt-2 w-72 rounded-[12px] border border-slate-200 bg-white p-4 shadow-xl"><p className="text-[12px] font-bold text-slate-800">Notifications</p><p className="mt-2 text-[11px] font-semibold text-slate-700">You&apos;re all caught up</p><p className="mt-1 text-[10px] leading-4 text-slate-500">There are no new notifications in this preview.</p></div>
+        </div>
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3.5 py-5" aria-label="Workspace navigation">
+          {navGroups.map((group) => {
+            const groupItems = visibleItems.filter((item) => item.group === group);
+            if (!groupItems.length) return null;
+            return (
+              <div key={group}>
+                <div className="mb-2 px-3 font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">{group}</div>
+                <div className="space-y-1">
+                  {groupItems.map((item) => {
+                    const isActive = activeModule === item.label;
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => selectModule(item.label)}
+                        className={`group flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[13px] font-medium transition-all ${
+                          isActive
+                            ? "bg-gradient-to-r from-cyan-500/20 via-indigo-500/15 to-transparent font-semibold text-white ring-1 ring-cyan-400/35 shadow-[0_6px_20px_rgba(6,182,212,0.16)]"
+                            : "text-slate-400 hover:bg-white/[0.05] hover:text-slate-100"
+                        }`}
+                      >
+                        <span className={isActive ? "text-cyan-300" : "text-slate-500 group-hover:text-cyan-300"}>
+                          <Icon name={item.icon} size={17} />
+                        </span>
+                        <span className="flex-1 truncate">{item.displayLabel}</span>
+                        {isActive && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_#22d3ee]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </nav>
+        <div className="border-t border-white/[0.08] p-4">
+          <div className="rounded-[12px] border border-cyan-400/20 bg-white/[0.03] px-3.5 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-300">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+                System Live
+              </span>
+              <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">{role}</span>
             </div>
-            <div className="hidden text-right sm:block"><p className="text-[11px] font-semibold text-slate-800">{currentUser.name}</p><p className="text-[9px] text-slate-500">{role}</p></div>
-            <button type="button" title="Sign out" aria-label={`Sign out ${currentUser.name}`} onClick={async () => { const supabase = createSupabaseBrowserClient(); await supabase.auth.signOut(); router.replace("/login"); router.refresh(); }} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#dbeafe] text-[11px] font-bold text-[#1d4ed8] ring-4 ring-[#f6f8fb]">{getCustomerInitials(currentUser.name)}</button>
+            <p className="mt-1.5 text-[11px] text-slate-400">Hope Technologies ERP</p>
+          </div>
+        </div>
+      </aside>
+      {sidebarOpen && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-black/65 backdrop-blur-[2px] lg:hidden" onClick={() => setSidebarOpen(false)} />}
+      <section className="min-h-screen lg:ml-[260px]">
+        <header className="flex h-[74px] items-center justify-between gap-3 border-b border-white/10 bg-[#080c16]/85 px-5 backdrop-blur-xl md:px-8">
+          <div className="flex items-center gap-3">
+            <button type="button" aria-label="Open navigation" className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/15 bg-white/[0.05] text-slate-200 lg:hidden" onClick={() => setSidebarOpen(true)}><Icon name="grid" size={16}/></button>
+            <div>
+              <div className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-400">Command Center</div>
+              <div className="mt-0.5 text-[15px] font-bold text-white">{activeNavMeta.displayLabel}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => { setCommandQuery(""); setCommandOpen(true); }}
+              className="hidden h-10 items-center gap-3 rounded-[10px] border border-white/15 bg-white/[0.04] px-3.5 text-[12px] text-slate-400 transition hover:border-cyan-400/40 hover:bg-white/[0.07] hover:text-slate-200 md:inline-flex"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <span>Quick jump…</span>
+              <kbd className="rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">Ctrl K</kbd>
+            </button>
+            {allowedModules.includes("Sales") && canRight("add_sale") && (
+              <button
+                type="button"
+                onClick={() => {
+                  selectModule("Sales");
+                  startSaleDraft();
+                }}
+                className="hidden h-10 items-center gap-1.5 rounded-[10px] bg-[#2563eb] px-3.5 text-[12px] font-bold text-white sm:inline-flex"
+              >
+                <Icon name="cart" size={14} />
+                New Sale
+              </button>
+            )}
+            <div className="relative">
+              <button type="button" aria-label="Notifications" aria-expanded={notificationsOpen} aria-controls="notifications-panel" className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-slate-300 transition hover:border-cyan-400/40 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400" onClick={() => setNotificationsOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Escape") setNotificationsOpen(false); }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                {shopAlerts.length > 0 && <span aria-hidden="true" className="absolute right-2 top-2 h-2 w-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" />}
+              </button>
+              <div id="notifications-panel" role="status" aria-live="polite" hidden={!notificationsOpen} className="absolute right-0 top-full z-20 mt-2 w-80 rounded-[14px] border border-white/15 bg-[#0d1322] p-4 shadow-2xl">
+                <p className="text-[12px] font-bold text-white">Notifications</p>
+                {shopAlerts.length > 0 ? (
+                  <ul className="mt-2.5 space-y-2">
+                    {shopAlerts.map((alert) => (
+                      <li key={alert} className="rounded-[9px] border border-cyan-400/20 bg-cyan-500/10 px-3 py-2 text-[11px] leading-4 text-cyan-100">{alert}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <>
+                    <p className="mt-2 text-[12px] font-semibold text-slate-200">You&apos;re all caught up</p>
+                    <p className="mt-1 text-[11px] leading-4 text-slate-400">All active products are priced and balances are up to date.</p>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="hidden text-right sm:block"><p className="text-[12px] font-semibold text-white">{currentUser.name}</p><p className="font-mono text-[10px] font-medium text-slate-400">{role}</p></div>
+            <button type="button" title="Sign out" aria-label={`Sign out ${currentUser.name}`} onClick={async () => { const supabase = createSupabaseBrowserClient(); await supabase.auth.signOut(); router.replace("/login"); router.refresh(); }} className="flex h-10 w-10 items-center justify-center rounded-full bg-cyan-500/15 text-[12px] font-bold text-cyan-300 ring-1 ring-cyan-400/40 transition hover:bg-cyan-500/25">{getCustomerInitials(currentUser.name)}</button>
           </div>
         </header>
         {activeModule === "Dashboard" ? renderDashboard() : activeModule === "Customers" ? renderCustomers() : activeModule === "Products" ? renderProducts() : activeModule === "Sales" ? renderSales() : activeModule === "Payments" ? renderPayments() : renderSimpleModule()}
       </section>
+
+      {commandOpen && (
+        <div
+          className="fixed inset-0 z-[80] flex items-start justify-center bg-black/70 px-4 pt-[12vh] backdrop-blur-sm"
+          onMouseDown={(event) => { if (event.target === event.currentTarget) { setCommandOpen(false); setCommandQuery(""); } }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label="Command palette"
+            className="w-full max-w-[540px] overflow-hidden rounded-[18px] border border-cyan-400/25 bg-[#0d1322] shadow-[0_32px_90px_rgba(0,0,0,0.8)]"
+          >
+            <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-cyan-400" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input
+                autoFocus
+                aria-label="Search modules and actions"
+                value={commandQuery}
+                onChange={(event) => setCommandQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && commandEntries[0]) {
+                    event.preventDefault();
+                    commandEntries[0].run();
+                    setCommandOpen(false);
+                    setCommandQuery("");
+                  }
+                }}
+                placeholder="Jump to module or run action…"
+                className="h-10 w-full border-0 bg-transparent text-[14px] text-white outline-none placeholder:text-slate-500"
+              />
+              <button
+                type="button"
+                onClick={() => { setCommandOpen(false); setCommandQuery(""); }}
+                className="rounded border border-white/15 px-2 py-1 font-mono text-[10px] text-slate-400 hover:text-white"
+              >
+                ESC
+              </button>
+            </div>
+            <div className="max-h-[340px] overflow-y-auto p-2">
+              {commandEntries.length > 0 ? (
+                <div className="space-y-1">
+                  {commandEntries.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => {
+                        entry.run();
+                        setCommandOpen(false);
+                        setCommandQuery("");
+                      }}
+                      className="flex w-full items-center gap-3 rounded-[10px] px-3 py-2.5 text-left transition hover:bg-cyan-500/12"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-white/[0.06] text-cyan-300">
+                        <Icon name={entry.icon} size={15} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-semibold text-white">{entry.label}</span>
+                        <span className="block truncate text-[11px] text-slate-400">{entry.hint}</span>
+                      </span>
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{entry.group}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="px-4 py-8 text-center text-[12px] text-slate-400">No matching modules or commands.</p>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
