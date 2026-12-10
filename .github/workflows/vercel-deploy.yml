@@ -30,5 +30,14 @@ jobs:
       - name: Install Vercel CLI
         run: npm install --global vercel@latest
 
+      - name: Validate Vercel credentials
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          test -n "$VERCEL_TOKEN" || { echo "::error::Missing VERCEL_TOKEN Actions secret"; exit 1; }
+          test -n "$VERCEL_ORG_ID" || { echo "::error::Missing VERCEL_ORG_ID Actions secret"; exit 1; }
+          test -n "$VERCEL_PROJECT_ID" || { echo "::error::Missing VERCEL_PROJECT_ID Actions secret"; exit 1; }
+
       - name: Deploy Production to Vercel
+        working-directory: web
         run: vercel deploy --prod --yes --token="${{ secrets.VERCEL_TOKEN }}"
