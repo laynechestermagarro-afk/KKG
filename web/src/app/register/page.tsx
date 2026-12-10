@@ -20,8 +20,14 @@ export default function RegisterPage() {
     setError("");
 
     const form = new FormData(event.currentTarget);
-    if (String(form.get("name")).trim().length < 2) { setError("Enter your full name."); return; }
-    if (String(form.get("password")) !== String(form.get("confirm"))) {
+    const fullName = String(form.get("name") ?? "").trim();
+    const email = String(form.get("email") ?? "").trim().toLowerCase();
+    const password = String(form.get("password") ?? "");
+    const confirm = String(form.get("confirm") ?? "");
+    if (fullName.length < 2) { setError("Enter your full name."); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setError("Enter a valid email address."); return; }
+    if (password.length < 8) { setError("Password must be at least 8 characters."); return; }
+    if (password !== confirm) {
       setError("Those passwords don't match. Please check both fields.");
       return;
     }
@@ -30,13 +36,21 @@ export default function RegisterPage() {
     if (!isSupabaseConfigured) { setError("Registration is unavailable until Supabase is configured."); setIsSubmitting(false); return; }
     {
       const supabase = createClient();
-      const { error: authError } = await supabase.auth.signUp({
-        email: String(form.get("email")),
-        password: String(form.get("password")),
-        options: { data: { full_name: String(form.get("name")).trim() } },
+      const { data, error: authError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: fullName },
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/login?verified=1")}`,
+        },
       });
       if (authError) {
         setError(authError.message);
+        setIsSubmitting(false);
+        return;
+      }
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setError("An account with that email address already exists.");
         setIsSubmitting(false);
         return;
       }

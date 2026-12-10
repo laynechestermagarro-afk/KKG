@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireAppUserMock = vi.fn();
 const hasAnyRightMock = vi.fn();
+const writeAuditMock = vi.fn();
 
 vi.mock("@/lib/auth/require-app-user", () => ({
   requireAppUser: (...args: unknown[]) => requireAppUserMock(...args),
   hasAnyRight: (...args: unknown[]) => hasAnyRightMock(...args),
+  writeAudit: (...args: unknown[]) => writeAuditMock(...args),
 }));
 
 import { GET as listCustomers, POST as createCustomer } from "./route";
@@ -36,33 +38,46 @@ function setupActor(role: Role, grantedRights: string[] = []) {
   };
 
   const rpc = vi.fn().mockResolvedValue({ data: [activeRow, deletedRow], error: null });
-  const from = vi.fn(() => ({
-    select: vi.fn().mockImplementation((cols: string) => {
-      if (cols === "cust_no") {
-        return Promise.resolve({ data: [activeRow], error: null });
-      }
+  const from = vi.fn((table: string) => {
+    if (table === "sale") {
       return {
-        eq: vi.fn().mockImplementation((_col: string, value: string) => ({
-          maybeSingle: vi.fn().mockResolvedValue({
-            data: value === "C-004" ? deletedRow : activeRow,
-            error: null,
-          }),
-        })),
-      };
-    }),
-    insert: vi.fn().mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        single: vi.fn().mockResolvedValue({ data: { ...activeRow, cust_no: "C-002" }, error: null }),
-      }),
-    }),
-    update: vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnValue({
         select: vi.fn().mockReturnValue({
-          maybeSingle: vi.fn().mockResolvedValue({ data: activeRow, error: null }),
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        }),
+      };
+    }
+    return {
+      select: vi.fn().mockImplementation((cols: string) => {
+        if (cols === "cust_no") {
+          return Promise.resolve({ data: [activeRow], error: null });
+        }
+        return {
+          eq: vi.fn().mockImplementation((_col: string, value: string) => ({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: value === "C-004" ? deletedRow : activeRow,
+              error: null,
+            }),
+          })),
+        };
+      }),
+      insert: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({ data: { ...activeRow, cust_no: "C-002" }, error: null }),
         }),
       }),
-    }),
-  }));
+      update: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({ data: activeRow, error: null }),
+          }),
+        }),
+      }),
+    };
+  });
 
   requireAppUserMock.mockResolvedValue({
     user: { id: `u-${role}`, email: `${role}@hope.local`, full_name: role, role, blocked: false, status: "Active", must_set_password: false },
@@ -78,6 +93,7 @@ function setupActor(role: Role, grantedRights: string[] = []) {
 describe("Customer per-action rights matrix (S2-DEV-08)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    writeAuditMock.mockResolvedValue(undefined);
   });
 
   it("denies all Customer endpoints to a user with no customer or sales rights", async () => {

@@ -2,7 +2,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ModalDialog } from "./hr-organization-screens";
+import { ModalDialog, HROrganizationScreens } from "./hr-organization-screens";
 
 describe("ModalDialog", () => {
   let host: HTMLDivElement;
@@ -96,5 +96,105 @@ describe("ModalDialog", () => {
 
     expect(host.querySelector('[role="alertdialog"]')).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("HROrganizationScreens permissions and persistence", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { value: true, configurable: true });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    vi.restoreAllMocks();
+  });
+
+  function mockHrFetch(historyRows: unknown[] = []) {
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/hr/departments")) {
+        return new Response(JSON.stringify({
+          departments: [{ department_code: "D-001", name: "Engineering", description: "", is_deleted: false, stamp: "CREATED" }],
+        }), { status: 200 });
+      }
+      if (url.startsWith("/api/hr/jobs")) {
+        return new Response(JSON.stringify({
+          jobs: [{ job_code: "J-001", title: "Software Engineer", department_code: "D-001", description: "", is_deleted: false, stamp: "CREATED" }],
+        }), { status: 200 });
+      }
+      if (url.startsWith("/api/hr/employees/") && url.includes("/job-history")) {
+        return new Response(JSON.stringify({ history: historyRows }), { status: 200 });
+      }
+      if (url.startsWith("/api/hr/employees")) {
+        return new Response(JSON.stringify({
+          employees: [{ employee_code: "E-001", full_name: "Juan Reyes", hire_date: "2021-04-19", separation_date: null, is_deleted: false, stamp: "CREATED" }],
+          assignments: [{ employee_code: "E-001", job_code: "J-001", department_code: "D-001", job_title: "Software Engineer", department_name: "Engineering" }],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+    });
+  }
+
+  it("blocks job history fetch and hides salary when View Job History is not granted", async () => {
+    const fetchMock = mockHrFetch();
+
+    await act(async () => {
+      root.render(
+        <HROrganizationScreens
+          activeTab="Employees"
+          onTabChange={() => undefined}
+          role="User"
+          canViewJobHistory={false}
+          grantedRights={["add_employee"]}
+        />,
+      );
+    });
+
+    const profileButton = host.querySelector<HTMLButtonElement>('button[aria-label="View profile for Juan Reyes"]');
+    expect(profileButton).not.toBeNull();
+
+    await act(async () => {
+      profileButton?.click();
+    });
+
+    expect(host.textContent).toContain("Job history restricted");
+    expect(host.textContent).not.toContain("84,000");
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/job-history"))).toBe(false);
+  });
+
+  it("loads job history and shows add/edit/delete controls when history rights are granted", async () => {
+    const fetchMock = mockHrFetch([
+      { id: 10, employee_code: "E-001", job_code: "J-001", department_code: "D-001", effective_date: "2025-01-01", salary: 84000, is_deleted: false, stamp: "CREATED" },
+    ]);
+
+    await act(async () => {
+      root.render(
+        <HROrganizationScreens
+          activeTab="Employees"
+          onTabChange={() => undefined}
+          role="User"
+          canViewJobHistory={true}
+          grantedRights={["view_job_history", "add_job_history", "edit_job_history", "delete_job_history"]}
+        />,
+      );
+    });
+
+    const profileButton = host.querySelector<HTMLButtonElement>('button[aria-label="View profile for Juan Reyes"]');
+    await act(async () => {
+      profileButton?.click();
+    });
+
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/hr/employees/E-001/job-history"))).toBe(true);
+    expect(host.textContent).toContain("84,000");
+    expect(host.textContent).toContain("Add entry");
+    expect(host.textContent).toContain("Edit");
+    expect(host.textContent).toContain("Delete");
   });
 });

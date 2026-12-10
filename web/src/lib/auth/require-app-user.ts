@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { buildAuditRow, type AuditAction, type AuditActor } from "@/lib/audit";
 
 export type AppUser = { id: string; email: string; full_name: string; role: "superadmin" | "admin" | "user"; blocked: boolean; status: "Pending" | "Active" | "Inactive"; must_set_password: boolean };
 
@@ -33,7 +34,15 @@ export async function hasAnyRight(auth: { user: AppUser; admin: ReturnType<typeo
   });
 }
 
-export async function writeAudit(admin: ReturnType<typeof createAdminClient>, actorId: string, action: string, entity: string, entityId: string, details: Record<string, unknown> = {}) {
-  const { error } = await admin.from("audit_log").insert({ user_id: actorId, action, entity, entity_id: entityId, details });
+export async function writeAudit(
+  admin: ReturnType<typeof createAdminClient>,
+  actor: AuditActor,
+  action: AuditAction,
+  tableName: string,
+  recordKey: string,
+  newValues: Record<string, unknown> | null = null,
+  oldValues: Record<string, unknown> | null = null,
+) {
+  const { error } = await admin.from("audit_log").insert(buildAuditRow(actor, action, tableName, recordKey, newValues, oldValues));
   if (error) throw new Error("Could not record the account change in the audit log.");
 }

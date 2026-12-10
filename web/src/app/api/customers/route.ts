@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
+import { hasAnyRight, requireAppUser, writeAudit } from "@/lib/auth/require-app-user";
 import { validateCustomer } from "@/lib/catalog-validation";
 
 const CUSTOMER_RIGHTS = ["add_customer", "edit_customer", "delete_customer"];
@@ -43,5 +43,14 @@ export async function POST(request: Request) {
   if ("error" in validated) return NextResponse.json({ error: validated.error }, { status: 400 });
   const { data, error } = await auth.admin.from("customer").insert({ ...validated.data, stamp: stamp("CREATED", auth.user.full_name) }).select("cust_no,cust_name,address,pay_terms,is_deleted,stamp,created_at,updated_at").single();
   if (error) return NextResponse.json({ error: error.code === "23505" ? "That customer number already exists." : "Could not create customer." }, { status: error.code === "23505" ? 409 : 400 });
+  try {
+    await writeAudit(auth.admin, auth.user.id, "INSERT", "customer", data.cust_no, {
+      cust_name: data.cust_name,
+      address: data.address,
+      pay_terms: data.pay_terms,
+    });
+  } catch {
+    return NextResponse.json({ error: "Customer created, but audit logging failed. Contact support." }, { status: 500 });
+  }
   return NextResponse.json({ customer: data }, { status: 201 });
 }

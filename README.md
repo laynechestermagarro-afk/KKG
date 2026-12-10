@@ -116,8 +116,8 @@ ORDER BY table_name;
 ```
 
 For database conventions, access safeguards, and team workflow, see
-[docs/team-database-setup.md](docs/team-database-setup.md). Database checks,
-including the `audit_user()` pgTAP test, are under `supabase/tests`.
+[docs/team-database-setup.md](docs/team-database-setup.md). Database notes
+are in [docs/live-database-review.md](docs/live-database-review.md).
 
 For database backups, install PostgreSQL 17 client tools and use
 `scripts/backup-restore-supabase.sh`; it connects directly to PostgreSQL and
