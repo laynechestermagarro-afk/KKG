@@ -26,40 +26,40 @@ export function buildGoogleConfirmationEmail(input: ConfirmationEmailInput) {
   const safeEmail = escapeHtml(recipient);
   const safeLoginUrl = escapeHtml(input.loginUrl);
 
-  const subject = "Hope Technologies ERP — Google sign-up confirmation";
+  const subject = "KKG Computer Shop — Google sign-up confirmation";
   const text = [
     `Hi ${displayName},`,
     "",
-    `We received your Hope Technologies ERP workspace access request for ${recipient} via Google.`,
+    `We received your KKG Computer Shop portal access request for ${recipient} via Google.`,
     "",
-    "Your Google email address is confirmed. A Superadmin will review and approve your account before workspace access is enabled.",
+    "Your Google email address is confirmed. A Superadmin will review and approve your account before shop access is enabled.",
     "",
     `Once approved, sign in with Google here: ${input.loginUrl}`,
     "",
-    "If you did not request access to Hope Technologies ERP, you can ignore this email.",
+    "If you did not request access to KKG Computer Shop, you can ignore this email.",
   ].join("\n");
 
   const html = `<!doctype html>
 <html lang="en">
-  <body style="margin:0;padding:24px;background:#eef3f8;font-family:Arial,Helvetica,sans-serif;color:#142033;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #d9e2ec;">
+  <body style="margin:0;padding:24px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">
       <tr>
-        <td style="padding:24px 28px;background:linear-gradient(145deg,#183d69,#146d71);color:#ffffff;">
-          <div style="font-size:12px;letter-spacing:.16em;text-transform:uppercase;opacity:.85;font-weight:700;">Hope Technologies ERP</div>
+        <td style="padding:24px 28px;background:linear-gradient(135deg,#0b1120,#0f2942,#0284c7);color:#ffffff;">
+          <div style="font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#7dd3fc;font-weight:700;">KKG Computer Shop</div>
           <h1 style="margin:8px 0 0;font-size:22px;line-height:1.3;font-weight:700;">Your Google sign-up is confirmed</h1>
         </td>
       </tr>
       <tr>
         <td style="padding:28px;">
           <p style="margin:0 0 14px;font-size:14px;line-height:1.6;">Hi <strong>${safeName}</strong>,</p>
-          <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#3d5067;">
-            We received your workspace access request for <strong>${safeEmail}</strong> using Google Sign-In.
+          <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+            We received your KKG Computer Shop portal access request for <strong>${safeEmail}</strong> using Google Sign-In.
           </p>
-          <div style="margin:18px 0;padding:14px 16px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;font-size:13px;line-height:1.5;color:#1e3a8a;">
-            Your Google email is confirmed. A Superadmin must approve your account before you can enter the workspace.
+          <div style="margin:18px 0;padding:14px 16px;border-radius:10px;background:#f0f9ff;border:1px solid #bae6fd;font-size:13px;line-height:1.5;color:#0c4a6e;">
+            Your Google email is confirmed. A Superadmin must approve your account before you can enter the KKG Computer Shop system.
           </div>
           <p style="margin:22px 0 0;">
-            <a href="${safeLoginUrl}" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#1e4f83;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;">Open Hope Technologies ERP</a>
+            <a href="${safeLoginUrl}" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#0284c7;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;">Open KKG Computer Shop</a>
           </p>
           <p style="margin:22px 0 0;font-size:12px;line-height:1.5;color:#64748b;">
             If you did not request access, you can safely ignore this message.
@@ -85,7 +85,7 @@ export async function sendGoogleSignupConfirmationEmail(
 
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
   if (resendApiKey) {
-    const from = process.env.CONFIRMATION_EMAIL_FROM?.trim() || "Hope Technologies ERP <onboarding@resend.dev>";
+    const from = process.env.CONFIRMATION_EMAIL_FROM?.trim() || "KKG Computer Shop <onboarding@resend.dev>";
     try {
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -112,7 +112,7 @@ export async function sendGoogleSignupConfirmationEmail(
     const host = process.env.SMTP_HOST?.trim() || "smtp.gmail.com";
     const port = Number(process.env.SMTP_PORT || 465);
     const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465;
-    const from = process.env.CONFIRMATION_EMAIL_FROM?.trim() || `Hope Technologies ERP <${smtpUser}>`;
+    const from = process.env.CONFIRMATION_EMAIL_FROM?.trim() || `KKG Computer Shop <${smtpUser}>`;
 
     try {
       const transporter = nodemailer.createTransport({

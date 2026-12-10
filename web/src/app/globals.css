@@ -1,19 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --background: #e9eef5;
-  --foreground: #142338;
-  --surface: #eef3f9;
-  --surface-raised: #f6f9fd;
-  --surface-inset: #e4eaf2;
-  --muted-foreground: #52647a;
-  --primary: #1e4f83;
-  --accent: #0f766e;
-  --danger: #b42336;
-  --border: #d9e2ec;
-  --shadow-raised: 7px 7px 18px #cbd3dd, -7px -7px 18px #ffffff;
-  --shadow-raised-sm: 4px 4px 11px #cbd3dd, -4px -4px 11px #ffffff;
-  --shadow-inset: inset 3px 3px 8px #cbd3dd, inset -3px -3px 8px #ffffff;
+  --background: #f1f5f9;
+  --foreground: #0f172a;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-inset: #f8fafc;
+  --muted-foreground: #475569;
+  --primary: #0284c7;
+  --primary-strong: #0369a1;
+  --accent: #06b6d4;
+  --danger: #e11d48;
+  --border: #e2e8f0;
+  --shadow-raised: 0 10px 30px rgba(15, 23, 42, 0.06);
+  --shadow-raised-sm: 0 2px 10px rgba(15, 23, 42, 0.04);
+  --shadow-inset: inset 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 @theme inline {
@@ -25,8 +26,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #e9eef5;
-    --foreground: #142338;
+    --background: #f1f5f9;
+    --foreground: #0f172a;
   }
 }
 
@@ -37,124 +38,83 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  letter-spacing: -0.006em;
+  letter-spacing: -0.008em;
 }
 
-/* KKG neumorphic visual system. Functionality remains in the existing components. */
+/* KKG Computer Shop modern hardware-retail UI system */
+.kkg-circuit-grid {
+  background-image:
+    linear-gradient(rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
 [data-erp-theme="workspace"] {
   min-height: 100dvh;
-  background: var(--background) !important;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(14, 165, 233, 0.07), transparent 36%),
+    radial-gradient(circle at 0% 100%, rgba(37, 99, 235, 0.05), transparent 38%),
+    var(--background) !important;
   color: var(--foreground);
 }
 
 [data-erp-theme="workspace"] > aside {
   z-index: 40;
-  background: var(--surface) !important;
-  color: var(--foreground) !important;
-  border-right: 1px solid rgba(195, 207, 222, 0.6);
-  box-shadow: 5px 0 20px rgba(118, 137, 160, 0.08);
-}
-
-[data-erp-theme="workspace"] > aside > div {
-  border-color: var(--border) !important;
-}
-
-[data-erp-theme="workspace"] > aside > div > div:nth-child(2) .text-white {
-  color: var(--foreground) !important;
-}
-
-[data-erp-theme="workspace"] > aside > div > div:nth-child(2) [class*="text-[#9ba3b8]"] {
-  color: #5e7085 !important;
+  background: linear-gradient(180deg, #0b1120 0%, #0f172a 60%, #0c192c 100%) !important;
+  color: #cbd5e1 !important;
+  border-right: 1px solid rgba(56, 189, 248, 0.14);
+  box-shadow: 8px 0 30px rgba(2, 6, 23, 0.16);
 }
 
 [data-erp-theme="workspace"] > aside nav button {
   min-height: 44px;
-  color: #53657a !important;
   transition: color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
-}
-
-[data-erp-theme="workspace"] > aside nav button:hover {
-  color: var(--primary) !important;
-  background: #e5edf6 !important;
-}
-
-[data-erp-theme="workspace"] > aside nav button[class*="bg-[#2563eb]"] {
-  color: var(--primary) !important;
-  background: #e8f0f8 !important;
-  box-shadow: inset 2px 2px 5px #cbd3dd, inset -2px -2px 5px #ffffff !important;
 }
 
 [data-erp-theme="workspace"] > section > header {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(238, 243, 249, 0.9) !important;
-  border-color: rgba(205, 216, 229, 0.7) !important;
-  box-shadow: 0 5px 18px rgba(118, 137, 160, 0.08);
+  background: rgba(255, 255, 255, 0.88) !important;
+  border-color: var(--border) !important;
+  box-shadow: 0 2px 14px rgba(15, 23, 42, 0.04);
   backdrop-filter: blur(14px);
-}
-
-[data-erp-theme="workspace"] [class~="bg-white"] {
-  background-color: var(--surface-raised) !important;
-}
-
-[data-erp-theme="workspace"] [class~="bg-slate-50"] {
-  background-color: var(--surface-inset) !important;
 }
 
 [data-erp-theme="workspace"] article,
 [data-erp-theme="workspace"] [class*="border-[#e7eaf0]"][class*="bg-white"] {
-  border-color: rgba(212, 222, 233, 0.72) !important;
+  border-color: var(--border) !important;
   box-shadow: var(--shadow-raised-sm);
   border-radius: 16px;
-}
-
-[data-erp-theme="workspace"] [class*="border-slate-100"],
-[data-erp-theme="workspace"] [class*="border-slate-200"],
-[data-erp-theme="workspace"] [class*="border-[#e7eaf0]"] {
-  border-color: var(--border) !important;
-}
-
-[data-erp-theme="workspace"] [class~="text-slate-400"] {
-  color: #5e7085 !important;
-}
-
-[data-erp-theme="workspace"] [class~="text-slate-500"] {
-  color: #52647a !important;
-}
-
-[data-erp-theme="workspace"] [class~="text-slate-600"] {
-  color: #3d5067 !important;
 }
 
 [data-erp-theme="workspace"] input,
 [data-erp-theme="workspace"] select,
 [data-erp-theme="workspace"] textarea {
   min-height: 42px;
-  border-color: #d6e0eb !important;
-  background-color: #eaf0f7 !important;
-  color: #142338 !important;
+  border-color: #cbd5e1 !important;
+  background-color: #ffffff !important;
+  color: #0f172a !important;
   box-shadow: var(--shadow-inset);
 }
 
 [data-erp-theme="workspace"] input::placeholder,
 [data-erp-theme="workspace"] textarea::placeholder {
-  color: #607287 !important;
+  color: #64748b !important;
   opacity: 1;
 }
 
 [data-erp-theme="workspace"] input:focus,
 [data-erp-theme="workspace"] select:focus,
 [data-erp-theme="workspace"] textarea:focus {
-  border-color: #3974aa !important;
-  outline: 3px solid rgba(57, 116, 170, 0.22) !important;
-  outline-offset: 1px;
-  box-shadow: inset 2px 2px 5px #cbd3dd, inset -2px -2px 5px #ffffff !important;
+  border-color: #0284c7 !important;
+  outline: 3px solid rgba(14, 165, 233, 0.18) !important;
+  outline-offset: 0px;
 }
 
 [data-erp-theme="workspace"] button {
   touch-action: manipulation;
-  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease, border-color 160ms ease;
 }
 
 [data-erp-theme="workspace"] button:active:not(:disabled) {
@@ -165,28 +125,30 @@ body {
 [data-erp-theme="workspace"] button[class~="bg-blue-600"],
 [data-erp-theme="workspace"] button[class~="bg-blue-700"] {
   color: #fff !important;
-  background: var(--primary) !important;
-  box-shadow: 3px 3px 8px rgba(30, 79, 131, 0.2), -2px -2px 7px rgba(255, 255, 255, 0.72) !important;
+  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
+  box-shadow: 0 6px 16px rgba(2, 132, 199, 0.24) !important;
 }
 
-[data-erp-theme="workspace"] button[class*="rounded-"][class*="border"]:not(:disabled) {
-  box-shadow: 3px 3px 8px rgba(194, 204, 216, 0.72), -3px -3px 8px rgba(255, 255, 255, 0.86);
+[data-erp-theme="workspace"] button[class*="bg-[#2563eb]"]:hover,
+[data-erp-theme="workspace"] button[class~="bg-blue-600"]:hover,
+[data-erp-theme="workspace"] button[class~="bg-blue-700"]:hover {
+  background: linear-gradient(135deg, #0369a1 0%, #1d4ed8 100%) !important;
 }
 
 [data-erp-theme="workspace"] button:focus-visible,
 [data-erp-theme="auth"] button:focus-visible,
 [data-erp-theme="auth"] a:focus-visible {
-  outline: 3px solid #3974aa !important;
-  outline-offset: 3px;
+  outline: 3px solid #0284c7 !important;
+  outline-offset: 2px;
 }
 
 [data-erp-theme="workspace"] table thead tr {
-  background-color: #e5ebf3 !important;
-  color: #455a71 !important;
+  background-color: #f8fafc !important;
+  color: #475569 !important;
 }
 
 [data-erp-theme="workspace"] table tbody tr:hover {
-  background-color: #e8f0f8 !important;
+  background-color: #f0f9ff !important;
 }
 
 [data-erp-theme="workspace"] table tbody tr {
@@ -194,15 +156,8 @@ body {
 }
 
 [data-dashboard-hero] {
-  min-height: 190px;
-  background: linear-gradient(118deg, #e1edf8 0%, #edf3fa 58%, #dcece9 100%);
-  box-shadow: inset 2px 2px 5px rgba(195, 207, 222, 0.72), inset -2px -2px 5px rgba(255, 255, 255, 0.9);
-}
-
-[data-dashboard-hero] h1 {
-  color: #142338 !important;
-  font-size: clamp(1.65rem, 2.8vw, 2.15rem) !important;
-  letter-spacing: -0.04em;
+  background: linear-gradient(130deg, #0b1120 0%, #10203a 56%, #0c334a 100%);
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.14);
 }
 
 .dashboard-orb {
@@ -221,32 +176,44 @@ body {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: radial-gradient(circle at 36% 32%, #d5edf7 0, #9ac2df 36%, #e2eee9 68%, transparent 70%);
+  background: radial-gradient(circle at 36% 32%, #38bdf8 0, #2563eb 36%, #0f766e 68%, transparent 70%);
 }
 
 [data-erp-theme="auth"] {
-  background: #e9eef5 !important;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(14, 165, 233, 0.12), transparent 40%),
+    radial-gradient(circle at 100% 100%, rgba(37, 99, 235, 0.1), transparent 42%),
+    #edf2f7 !important;
 }
 
 [data-erp-theme="auth"] .auth-card {
-  border-color: rgba(255, 255, 255, 0.82) !important;
-  background: var(--surface) !important;
-  box-shadow: 12px 12px 28px #cbd3dd, -12px -12px 28px #ffffff !important;
+  border-color: rgba(226, 232, 240, 0.9) !important;
+  background: #ffffff !important;
+  box-shadow: 0 28px 70px rgba(15, 23, 42, 0.13) !important;
 }
 
 [data-erp-theme="auth"] .auth-visual {
-  background: linear-gradient(145deg, #183d69 0%, #315e8b 56%, #146d71 100%) !important;
+  background: linear-gradient(145deg, #090f1d 0%, #0f1f3d 52%, #0a364a 100%) !important;
 }
 
 [data-erp-theme="auth"] input {
-  border-color: #d6e0eb !important;
-  background: #eaf0f7 !important;
+  border-color: #cbd5e1 !important;
+  background: #f8fafc !important;
   box-shadow: var(--shadow-inset) !important;
 }
 
+[data-erp-theme="auth"] input:focus {
+  border-color: #0284c7 !important;
+  background: #ffffff !important;
+}
+
 [data-erp-theme="auth"] button[type="submit"] {
-  background: var(--primary) !important;
-  box-shadow: 4px 4px 10px rgba(30, 79, 131, 0.2), -3px -3px 9px rgba(255, 255, 255, 0.82) !important;
+  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
+  box-shadow: 0 10px 22px rgba(2, 132, 199, 0.25) !important;
+}
+
+[data-erp-theme="auth"] button[type="submit"]:hover {
+  background: linear-gradient(135deg, #0369a1 0%, #1d4ed8 100%) !important;
 }
 
 /* Dark landing-style sign-in screen, matched to the supplied reference. */

@@ -11,7 +11,7 @@ const isSupabaseConfigured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && pro
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<AuthFrame variant="landing" eyebrow="Hope Technology Workspace" heroTitle={["Bring your business", "into focus."]} title="Sign in to your workspace" description="One secure workspace for the people, operations, and decisions that move your business forward."><p role="status" className="text-center text-[12px] text-slate-500">Loading sign-in form...</p></AuthFrame>}>
+    <Suspense fallback={<AuthFrame variant="landing" eyebrow="KKG Computer Shop" heroTitle={["Powering every", "PC build & sale."]} title="Sign in to KKG Computer Shop" description="Manage PC parts, counter sales, customer balances, and shop staff from one control center."><p role="status" className="text-center text-[12px] text-slate-500">Loading sign-in form...</p></AuthFrame>}>
       <LoginForm/>
     </Suspense>
   );
@@ -126,10 +126,10 @@ function LoginForm() {
 
   return (
     <AuthFrame
-      eyebrow="Welcome back"
-      title="Sign in to your workspace"
-      description="Use your approved Hope, Inc. account to continue."
-      footer={<p className="text-center text-[11px] text-slate-500">New to Hope, Inc.? <Link href="/register" className="font-bold text-[#0f766e] hover:text-[#115e59]">Create an account</Link></p>}
+      eyebrow="KKG Staff Portal"
+      title="Sign in to KKG Computer Shop"
+      description="Use your approved KKG Computer Shop account to open POS, inventory, and shop tools."
+      footer={<p className="text-center text-[12px] text-slate-500">New to KKG Computer Shop? <Link href="/register" className="font-bold text-sky-700 hover:text-sky-800">Create an account</Link></p>}
     >
       <div className="space-y-4">
         {hasPendingRegistration && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-100 bg-emerald-50 px-3.5 py-3 text-[11px] leading-5 text-emerald-800">{pendingBannerMessage}</div>}
@@ -162,11 +162,11 @@ function LoginForm() {
         <AuthDivider label="or sign in with email" />
 
         <form onSubmit={submit} className="space-y-4" aria-busy={isSubmitting}>
-          <AuthField name="email" label="Work email" type="email" autoComplete="email" placeholder="you@company.com"/>
+          <AuthField name="email" label="Email address" type="email" autoComplete="email" placeholder="you@kkgcomputershop.com"/>
           <AuthField name="password" label="Password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" minLength={6} trailing={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)}/>}/>
-          <div className="-mt-1 flex justify-end"><Link href="/forgot-password" className="text-[10px] font-semibold text-[#0f766e] transition hover:text-[#115e59]">Forgot password?</Link></div>
-          <button type="submit" disabled={isSubmitting} className="group flex h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#2563eb] text-[12px] font-bold text-white shadow-[0_8px_18px_rgba(37,99,235,.2)] transition hover:bg-[#1d4ed8] hover:shadow-[0_10px_22px_rgba(37,99,235,.25)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 disabled:cursor-wait disabled:opacity-70">{isSubmitting ? "Signing in..." : "Sign in"}{!isSubmitting && <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>}</button>
-          <p className="pt-1 text-center text-[9px] text-slate-400">Access is provided by your Hope, Inc. administrator.</p>
+          <div className="-mt-1 flex justify-end"><Link href="/forgot-password" className="text-[11px] font-semibold text-sky-700 transition hover:text-sky-800">Forgot password?</Link></div>
+          <button type="submit" disabled={isSubmitting} className="group flex h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#0284c7] text-[13px] font-bold text-white shadow-[0_8px_18px_rgba(2,132,199,.22)] transition hover:bg-[#0369a1] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200 disabled:cursor-wait disabled:opacity-70">{isSubmitting ? "Signing in..." : "Sign in"}{!isSubmitting && <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>}</button>
+          <p className="pt-1 text-center text-[10px] text-slate-400">Access is managed by your KKG Computer Shop administrator.</p>
         </form>
       </div>
     </AuthFrame>

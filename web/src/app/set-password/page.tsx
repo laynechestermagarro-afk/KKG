@@ -133,8 +133,8 @@ export default function SetPasswordPage() {
     <AuthFrame
       eyebrow="Secure your account"
       title="Choose a new password"
-      description={isSupabaseConfigured ? "Create a strong password to restore access to your Hope, Inc. workspace." : "This preview cannot change an account password. Connect Supabase to enable secure password recovery."}
-      footer={<p className="text-center text-[11px] text-slate-500">Need a new link? <Link href="/forgot-password" className="font-bold text-[#0f766e] hover:text-[#115e59]">Request password reset</Link> <span className="mx-1.5 text-slate-300">·</span> <Link href="/login" className="font-bold text-[#0f766e] hover:text-[#115e59]">Sign in</Link></p>}
+      description={isSupabaseConfigured ? "Create a strong password to restore access to KKG Computer Shop." : "This preview cannot change an account password. Connect Supabase to enable secure password recovery."}
+      footer={<p className="text-center text-[12px] text-slate-500">Need a new link? <Link href="/forgot-password" className="font-bold text-sky-700 hover:text-sky-800">Request password reset</Link> <span className="mx-1.5 text-slate-300">·</span> <Link href="/login" className="font-bold text-sky-700 hover:text-sky-800">Sign in</Link></p>}
     >
       {sessionState === "checking" ? (
         <p role="status" className="text-center text-[12px] text-slate-500">Verifying your recovery session...</p>

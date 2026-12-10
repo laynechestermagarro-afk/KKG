@@ -13,8 +13,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Hope Technologies ERP",
-  description: "Hope Technologies business platform",
+  title: "KKG Computer Shop — Management System",
+  description: "KKG Computer Shop POS, PC hardware catalog, customer billing, payments, and shop staff operations.",
+  icons: {
+    icon: [
+      { url: "/kkg-logo.png", type: "image/png" },
+      { url: "/kkg-logo.svg", type: "image/svg+xml" },
+    ],
+    apple: "/kkg-logo.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
