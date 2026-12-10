@@ -17,6 +17,13 @@ export default function SetPasswordPage() {
   const [sessionState, setSessionState] = useState<"checking" | "ready" | "invalid">(isSupabaseConfigured ? "checking" : "invalid");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
+  const [passwordDraft, setPasswordDraft] = useState("");
+
+  const hasLength = passwordDraft.length >= 8;
+  const hasMixedCase = /[a-z]/.test(passwordDraft) && /[A-Z]/.test(passwordDraft);
+  const hasNumberOrSymbol = /[\d\W_]/.test(passwordDraft);
+  const strengthScore = [hasLength, hasMixedCase, hasNumberOrSymbol].filter(Boolean).length;
+  const strengthLabel = passwordDraft.length === 0 ? "" : strengthScore <= 1 ? "Weak" : strengthScore === 2 ? "Fair" : "Strong";
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -139,9 +146,33 @@ export default function SetPasswordPage() {
       {sessionState === "checking" ? (
         <p role="status" className="text-center text-[12px] text-slate-400">Verifying your recovery session...</p>
       ) : (
-        <form onSubmit={submit} className="space-y-4" aria-busy={isSubmitting}>
+        <form
+          onSubmit={submit}
+          onInput={(event) => {
+            const target = event.target as HTMLInputElement | null;
+            if (target?.name === "password") setPasswordDraft(target.value);
+          }}
+          className="space-y-4"
+          aria-busy={isSubmitting}
+        >
           {error && <div role="alert" className="flex items-start gap-2.5 rounded-[11px] border border-rose-400/30 bg-rose-500/10 px-3.5 py-3 text-[11px] leading-5 text-rose-200"><span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-500/25 font-bold">!</span>{error}</div>}
           <AuthField name="password" label="New password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" minLength={8} hint="Use at least 8 characters." trailing={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)}/>}/>
+          {passwordDraft.length > 0 && (
+            <div className="space-y-2 rounded-[10px] border border-white/10 bg-white/[0.03] px-3.5 py-2.5" aria-live="polite">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-mono uppercase tracking-wider text-slate-400">Password strength</span>
+                <span className={`font-bold ${strengthScore === 3 ? "text-emerald-300" : strengthScore === 2 ? "text-cyan-300" : "text-amber-300"}`}>{strengthLabel}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[1, 2, 3].map((segment) => (
+                  <span key={segment} className={`h-1.5 rounded-full transition ${strengthScore >= segment ? (strengthScore === 3 ? "bg-emerald-400" : strengthScore === 2 ? "bg-cyan-400" : "bg-amber-400") : "bg-white/10"}`} />
+                ))}
+              </div>
+              <p className="text-[10px] text-slate-400">
+                {hasLength ? "✓" : "○"} 8+ chars · {hasMixedCase ? "✓" : "○"} Upper &amp; lower · {hasNumberOrSymbol ? "✓" : "○"} Number or symbol
+              </p>
+            </div>
+          )}
           <AuthField name="confirm" label="Confirm new password" type={showConfirmation ? "text" : "password"} autoComplete="new-password" placeholder="Re-enter your new password" minLength={8} trailing={<PasswordToggle visible={showConfirmation} onToggle={() => setShowConfirmation((visible) => !visible)}/>}/>
           <button type="submit" disabled={isSubmitting || sessionState !== "ready"} className="group flex h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#06b6d4] text-[13px] font-bold text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-400/30 disabled:cursor-not-allowed disabled:opacity-60">{isSubmitting ? "Updating password..." : "Update password"}{!isSubmitting && <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>}</button>
         </form>

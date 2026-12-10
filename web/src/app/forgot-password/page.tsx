@@ -52,7 +52,10 @@ export default function ForgotPasswordPage() {
         <div role="status" aria-live="polite">
           <div className="flex items-start gap-3 rounded-[12px] border border-emerald-400/25 bg-emerald-500/10 p-4">
             <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-sm font-bold text-emerald-300">✓</span>
-            <div><p className="text-[12px] font-bold text-emerald-200">If an active account matches, instructions are on the way.</p><p className="mt-1 text-[11px] leading-5 text-emerald-100/80">Check <strong className="text-white">{request.email}</strong> for a secure link. It may take a few minutes to arrive.</p></div>
+            <div>
+              <p className="text-[12px] font-bold text-emerald-200">If an active account matches, instructions are on the way.</p>
+              <p className="mt-1 text-[11px] leading-5 text-emerald-100/80">Check <strong className="text-white">{request.email}</strong> (including Spam or Promotions in Gmail) for your secure recovery link. Links expire after 1 hour.</p>
+            </div>
           </div>
           <button type="button" onClick={() => setRequest(null)} className="mt-4 h-11 w-full rounded-[10px] border border-white/15 bg-white/[0.06] text-[12px] font-bold text-slate-100 transition hover:bg-white/[0.11]">Try another email</button>
         </div>
