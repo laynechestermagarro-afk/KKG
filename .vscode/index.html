@@ -177,12 +177,12 @@
             <label class="checkbox-label">
               <input type="checkbox" id="rememberMe" /> Remember me
             </label>
-            <a class="link" onclick="switchModal('login','reset')">Forgot password?</a>
+            <button type="button" class="link" onclick="switchModal('login','reset')">Forgot password?</button>
           </div>
           <button type="submit" class="btn btn-primary btn-full">Sign In</button>
         </form>
         <div class="form-footer">
-          Don't have an account? <a class="link" onclick="switchModal('login','register')">Register</a>
+          Don't have an account? <button type="button" class="link" onclick="switchModal('login','register')">Register</button>
         </div>
       </div>
     </div>
@@ -202,7 +202,7 @@
         <div class="alert alert-error" id="registerError"></div>
         <div class="alert alert-success" id="registerSuccess"></div>
         <div class="role-note">
-          After registering, confirm your email address using the link we send you, then sign in. During development every signed-in account has full access.
+          After registering, confirm your email address using the link we send you, then sign in. New accounts start with the User role; a superadmin can give you Admin access.
         </div>
         <form id="registerForm" onsubmit="handleRegister(event)">
           <div class="form-row">
@@ -233,7 +233,7 @@
           <button type="submit" class="btn btn-primary btn-full">Register</button>
         </form>
         <div class="form-footer">
-          Already have an account? <a class="link" onclick="switchModal('register','login')">Sign in</a>
+          Already have an account? <button type="button" class="link" onclick="switchModal('register','login')">Sign in</button>
         </div>
       </div>
     </div>
@@ -261,7 +261,7 @@
         </form>
         <div class="role-note" style="margin-top:16px;">Open the link in the email on this device. It brings you back here to choose a new password.</div>
         <div class="form-footer">
-          Remember your password? <a class="link" onclick="switchModal('reset','login')">Back to Sign In</a>
+          Remember your password? <button type="button" class="link" onclick="switchModal('reset','login')">Back to Sign In</button>
         </div>
       </div>
     </div>
@@ -298,7 +298,7 @@
           <button type="submit" class="btn btn-primary btn-full">Save new password</button>
         </form>
         <div class="form-footer">
-          <a class="link" onclick="switchModal('setPassword','login')">Back to Sign In</a>
+          <button type="button" class="link" onclick="switchModal('setPassword','login')">Back to Sign In</button>
         </div>
       </div>
     </div>
@@ -659,61 +659,6 @@
           </table>
         </div>
         <div id="sdListTotal" style="text-align:right;margin-top:12px;font-weight:600;font-size:1.05rem;"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== USER MGMT: ADD/EDIT USER MODAL ==================== -->
-  <div class="modal-overlay" id="umUserModal">
-    <div class="modal modal-lg">
-      <div class="modal-header">
-        <div><h2 id="umUserTitle">Add User</h2><p>Account details</p></div>
-        <button class="modal-close" onclick="closeUmUserModal()">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div class="alert alert-error" id="umUserError"></div>
-        <form id="umUserForm" onsubmit="saveUmUser(event)">
-          <input type="hidden" id="umEditEmail" value="" />
-          <div class="form-row">
-            <div class="form-group"><label>First Name</label><input type="text" id="umFirst" required /></div>
-            <div class="form-group"><label>Last Name</label><input type="text" id="umLast" required /></div>
-          </div>
-          <div class="form-group"><label>Email</label><input type="email" id="umEmail" required /></div>
-          <div class="form-row">
-            <div class="form-group"><label>Role</label>
-              <select id="umRole" required style="width:100%;padding:11px 14px;border:1.5px solid var(--border);border-radius:8px;font-size:0.95rem;font-family:inherit;"></select>
-            </div>
-            <div class="form-group"><label>Status</label>
-              <select id="umStatus" required style="width:100%;padding:11px 14px;border:1.5px solid var(--border);border-radius:8px;font-size:0.95rem;font-family:inherit;">
-                <option value="active">Active</option>
-                <option value="pending">Pending</option>
-                <option value="blocked">Blocked</option>
-                <option value="disapproved">Disapproved</option>
-              </select>
-            </div>
-          </div>
-          <div style="display:flex;gap:10px;margin-top:8px;">
-            <button type="submit" class="btn btn-primary btn-full">Save User</button>
-            <button type="button" class="btn btn-secondary" onclick="closeUmUserModal()" style="min-width:100px;">Cancel</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== USER MGMT: RIGHTS MODAL ==================== -->
-  <div class="modal-overlay" id="umRightsModal">
-    <div class="modal modal-xl">
-      <div class="modal-header">
-        <div><h2 id="umRightsTitle">Assign Rights</h2><p id="umRightsSub">Module and function access</p></div>
-        <button class="modal-close" onclick="closeUmRightsModal()">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div id="umRightsBody" class="modal-body-scroll"></div>
-        <div style="display:flex;gap:10px;margin-top:16px;">
-          <button type="button" class="btn btn-primary btn-full" onclick="saveUmRights()">Save Rights</button>
-          <button type="button" class="btn btn-secondary" onclick="closeUmRightsModal()" style="min-width:100px;">Cancel</button>
-        </div>
       </div>
     </div>
   </div>

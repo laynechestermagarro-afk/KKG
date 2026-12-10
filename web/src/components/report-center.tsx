@@ -45,7 +45,7 @@ function toRows(key: ReportKey, items: any[]): string[][] {
   });
 }
 
-type Audit = { date: string; time: string; user: string; action: string; entity: string; id: string; details: string };
+type Audit = { eventId?: string; date: string; time: string; user: string; action: string; entity: string; id: string; details: string };
 
 export function ReportCenter({ role, grantedRights = [] }: { role: Role; grantedRights?: string[] }) {
   const initialReport: ReportKey = role === "User"
@@ -271,6 +271,7 @@ export function ReportCenter({ role, grantedRights = [] }: { role: Role; granted
             <select className={input} value={auditEntity} onChange={(e) => setAuditEntity(e.target.value)}><option value="">All entities</option>{[...new Set(auditRows.map((r) => r.entity))].map((v) => <option key={v}>{v}</option>)}</select>
             <input className={input} type="date" value={auditFrom} onChange={(e) => setAuditFrom(e.target.value)} />
             <input className={input} type="date" value={auditTo} onChange={(e) => setAuditTo(e.target.value)} />
+            <button type="button" onClick={() => { setAuditQuery(""); setAuditAction(""); setAuditEntity(""); setAuditFrom(""); setAuditTo(""); setError(""); }} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">Clear filters</button>
           </div>
           {auditRows.length ? (
             <div className="overflow-x-auto">
@@ -279,20 +280,23 @@ export function ReportCenter({ role, grantedRights = [] }: { role: Role; granted
                   <tr className="bg-slate-50">{["Time", "User", "Action", "Entity", "Record ID", "Details"].map((x) => <th key={x} className="px-4 py-3">{x}</th>)}</tr>
                 </thead>
                 <tbody>
-                  {auditRows.map((r, i) => (
-                    <tr key={`${r.id}-${i}`} className="border-t">
-                      <td className="px-4 py-3">{r.time}</td>
-                      <td className="px-4 py-3">{r.user}</td>
-                      <td className="px-4 py-3">{r.action}</td>
-                      <td className="px-4 py-3">{r.entity}</td>
-                      <td className="px-4 py-3">{r.id}</td>
-                      <td className="max-w-md px-4 py-3">
-                        <button className="text-left" onClick={() => setExpanded(expanded === r.id ? null : r.id)}>
-                          {expanded === r.id ? r.details : `${r.details.slice(0, 60)}${r.details.length > 60 ? "…" : ""}`}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {auditRows.map((r, i) => {
+                    const rowKey = r.eventId ?? `${r.id}-${i}`;
+                    return (
+                      <tr key={rowKey} className="border-t">
+                        <td className="px-4 py-3">{r.time}</td>
+                        <td className="px-4 py-3">{r.user}</td>
+                        <td className="px-4 py-3">{r.action}</td>
+                        <td className="px-4 py-3">{r.entity}</td>
+                        <td className="px-4 py-3">{r.id}</td>
+                        <td className="max-w-md px-4 py-3">
+                          <button className="text-left" aria-expanded={expanded === rowKey} onClick={() => setExpanded(expanded === rowKey ? null : rowKey)}>
+                            {expanded === rowKey ? r.details : `${r.details.slice(0, 60)}${r.details.length > 60 ? "…" : ""}`}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

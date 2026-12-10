@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Hope, Inc. ERP",
-  description: "Hope, Inc. Enterprise Resource Planning",
+  title: "Hope Technologies ERP",
+  description: "Hope Technologies business platform",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

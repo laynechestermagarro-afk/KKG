@@ -1,18 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase nested relation rows arrive as JSON. */
 import { NextResponse } from "next/server";
 import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
+import { isValidIsoDate } from "@/lib/date-bounds";
 
 const reportRights: Record<string, string> = {
   "top-customers": "view_top_customers", "product-master": "view_product_master_list",
   "top-products": "view_top_products", "active-employees": "view_active_employees",
   "all-employees": "view_all_employees", "job-history": "view_employee_job_history", "top-sales": "view_top_sales",
 };
-
-function isValidIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
 
 export async function GET(request: Request, { params }: { params: Promise<{ report: string }> }) {
   const auth = await requireAppUser();

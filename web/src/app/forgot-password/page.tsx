@@ -14,8 +14,14 @@ export default function ForgotPasswordPage() {
     event.preventDefault();
     setError("");
     setIsSubmitting(true);
-    const email = String(new FormData(event.currentTarget).get("email"));
+    const email = String(new FormData(event.currentTarget).get("email") ?? "").trim().toLowerCase();
     const configured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Enter a valid email address.");
+      setIsSubmitting(false);
+      return;
+    }
 
     if (!configured) {
       setError("Password recovery is unavailable until Supabase is configured.");
@@ -24,7 +30,7 @@ export default function ForgotPasswordPage() {
     }
     const supabase = createClient();
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/set-password`,
+      redirectTo: `${window.location.origin}/auth/confirm?next=${encodeURIComponent("/set-password?recovery=1")}`,
     });
     if (resetError) {
       setError(resetError.message);

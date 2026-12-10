@@ -9,6 +9,7 @@ import { calculateBalance, calculateDueDate, getBalanceStatus } from "@/lib/paym
 import { ReportCenter } from "@/components/report-center";
 import { UserManagementScreen } from "@/components/user-management-screen";
 import { createClient as createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { PAYMENT_TERMS, validateCustomer } from "@/lib/catalog-validation";
 import type { AppModule } from "@/lib/permissions";
 
 type Role = "Superadmin" | "Admin" | "User";
@@ -64,6 +65,7 @@ type SaleRecord = {
   lineItems: SaleLineItem[];
   total: number;
   status?: "Active" | "Inactive";
+  stamp?: string;
 };
 
 type PaymentMethod = "Cash" | "Bank transfer" | "Card" | "Check";
@@ -94,6 +96,18 @@ type SaleDraftLine = {
 };
 
 type ApiCustomer = { cust_no: string; cust_name: string; address: string; pay_terms: string; is_deleted: boolean; stamp: string | null };
+type ApiCustomerBalance = {
+  cust_no: string;
+  cust_name: string;
+  pay_terms: string;
+  sales_count: number;
+  open_sales_count: number;
+  total_sales: number;
+  total_paid: number;
+  outstanding_balance: number;
+  overdue_balance: number;
+  status: "Settled" | "Open" | "Overdue";
+};
 type ApiProduct = { prod_code: string; description: string; unit: string; is_deleted: boolean; stamp: string | null };
 type ApiPrice = { prod_code: string; eff_date: string; unit_price: number | string; is_deleted?: boolean };
 
@@ -184,6 +198,7 @@ export default function WorkspaceClient({
   const [customerDetails, setCustomerDetails] = useState<Customer | null>(null);
   const [customerNotice, setCustomerNotice] = useState("");
   const [customerFormError, setCustomerFormError] = useState("");
+  const [customerFormBusy, setCustomerFormBusy] = useState(false);
   const [customerLoadError, setCustomerLoadError] = useState("");
   const [isAddingCustomer, setIsAddingCustomer] = useState(false);
   const [productQuery, setProductQuery] = useState("");
@@ -201,6 +216,7 @@ export default function WorkspaceClient({
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
   const [hrTab, setHrTab] = useState<"Employees" | "Jobs" | "Departments">("Departments");
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customerBalances, setCustomerBalances] = useState<ApiCustomerBalance[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [priceEntries, setPriceEntries] = useState<PriceEntry[]>([]);
   const [sales, setSales] = useState<SaleRecord[]>([]);
@@ -225,6 +241,24 @@ export default function WorkspaceClient({
   const visibleItems = navItems.filter((item) => allowedModules.includes(item.label));
   const canRight = useCallback((code: string) => role !== "User" || grantedRights.includes(code), [grantedRights, role]);
 
+  const loadCustomerBalances = useCallback(async () => {
+    if (!allowedModules.includes("Customers") && !allowedModules.includes("Payments") && !allowedModules.includes("Sales")) return;
+    try {
+      const response = await fetch("/api/customers/balances", { cache: "no-store" });
+      if (!response.ok) return;
+      const body = await response.json();
+      setCustomerBalances((body.customers ?? []) as ApiCustomerBalance[]);
+    } catch {
+      // Balance cards gracefully fall back to in-memory sales totals when offline.
+    }
+  }, [allowedModules]);
+
+  useEffect(() => {
+    if (activeModule === "Customers" || activeModule === "Payments") {
+      void Promise.resolve().then(loadCustomerBalances);
+    }
+  }, [activeModule, loadCustomerBalances]);
+
   const loadSales = useCallback(async () => {
     if (!allowedModules.includes("Sales") && !allowedModules.includes("Payments")) return;
     try {
@@ -235,14 +269,18 @@ export default function WorkspaceClient({
       const mapped = (body.sales ?? []).map((row: any): SaleRecord => ({
         code: row.sale_no, customerCode: row.cust_no, customerName: row.customer?.cust_name ?? row.cust_no,
         saleDate: row.sale_date, employeeName: row.employee?.full_name ?? row.employee_code,
-        lineItems: (row.sale_detail ?? []).map((line: any) => ({ id: line.id, productCode: line.prod_code, description: line.product?.description ?? line.prod_code, unit: line.product?.unit ?? "unit", quantity: Number(line.quantity), unitPrice: Number(line.unit_price) })), total: Number(row.total), status: row.is_deleted ? "Inactive" : "Active",
+        lineItems: (row.sale_detail ?? []).map((line: any) => ({ id: line.id, productCode: line.prod_code, description: line.product?.description ?? line.prod_code, unit: line.product?.unit ?? "unit", quantity: Number(line.quantity), unitPrice: Number(line.unit_price) })), total: Number(row.total), status: row.is_deleted ? "Inactive" : "Active", stamp: row.stamp ?? "",
       }));
       setSales(mapped); setSaleEmployees(body.employees ?? []);
       setPayments((body.sales ?? []).flatMap((row: any) => (row.payment ?? []).map((p: any) => ({ code:p.payment_no,saleCode:row.sale_no,customerCode:row.cust_no,customerName:row.customer?.cust_name??row.cust_no,paymentDate:p.payment_date,method:p.method,reference:p.reference,amount:Number(p.amount) }))));
       setSalesLoadError("");
     } catch (error) { setSalesLoadError(error instanceof Error ? error.message : "Could not load sales."); }
   }, [allowedModules, salesQuery]);
-  useEffect(() => { void Promise.resolve().then(loadSales); }, [loadSales]);
+  useEffect(() => {
+    if (activeModule === "Sales" || activeModule === "Payments") {
+      void Promise.resolve().then(loadSales);
+    }
+  }, [loadSales, activeModule]);
 
   const visibleCustomers = useMemo(() => customers.filter((customer) => {
     if (!canRight("edit_customer") && customer.status !== "Active") return false;
@@ -394,6 +432,7 @@ export default function WorkspaceClient({
     const {payment} = await response.json();
     const record: PaymentRecord = { code:payment.payment_no,saleCode:sale.code,customerCode:sale.customerCode,customerName:sale.customerName,paymentDate:paymentDraft.paymentDate,method:paymentDraft.method,reference:paymentDraft.reference.trim(),amount:roundedAmount };
     await loadSales();
+    await loadCustomerBalances();
     setPaymentDraft(null);
     setPaymentFormError("");
     setPaymentTab("Payments");
@@ -424,6 +463,10 @@ export default function WorkspaceClient({
     }
     if (!saleDraft.saleDate) {
       setSaleFormError("Choose a sales date before saving.");
+      return;
+    }
+    if (!saleDraft.employeeCode) {
+      setSaleFormError("Choose an active salesperson before saving.");
       return;
     }
     if (!saleDraft.lineItems.length) {
@@ -464,6 +507,7 @@ export default function WorkspaceClient({
 
   async function saveCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (customerFormBusy) return;
     const form = new FormData(event.currentTarget);
     const editingCustomer = customerModal;
     const payload = {
@@ -472,27 +516,44 @@ export default function WorkspaceClient({
       pay_terms: String(form.get("terms") ?? ""),
       ...(editingCustomer ? { cust_no: editingCustomer.code } : {}),
     };
+    const validated = validateCustomer({ ...payload, cust_no: editingCustomer?.code ?? "C-000" });
+    if ("error" in validated) {
+      setCustomerFormError(validated.error ?? "Check the customer fields and try again.");
+      return;
+    }
     setCustomerFormError("");
-    const response = await fetch(editingCustomer ? `/api/customers/${encodeURIComponent(editingCustomer.code)}` : "/api/customers", {
-      method: editingCustomer ? "PATCH" : "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!response.ok) { setCustomerFormError(await apiError(response)); return; }
-    const result = await response.json();
-    const record = mapCustomer(result.customer as ApiCustomer);
-    setCustomers((current) => editingCustomer
-      ? current.map((customer) => customer.code === editingCustomer.code ? record : customer)
-      : [record, ...current]);
-    setCustomerModal(null);
-    setIsAddingCustomer(false);
-    if (!editingCustomer) { setCustomerQuery(""); setCustomerTab("Active"); }
-    setCustomerNotice(`${record.name} was ${editingCustomer ? "updated" : "added"}.`);
+    setCustomerFormBusy(true);
+    try {
+      const response = await fetch(editingCustomer ? `/api/customers/${encodeURIComponent(editingCustomer.code)}` : "/api/customers", {
+        method: editingCustomer ? "PATCH" : "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) { setCustomerFormError(await apiError(response)); return; }
+      const result = await response.json();
+      const record = mapCustomer(result.customer as ApiCustomer);
+      setCustomers((current) => editingCustomer
+        ? current.map((customer) => customer.code === editingCustomer.code ? record : customer)
+        : [record, ...current]);
+      setCustomerModal(null);
+      setIsAddingCustomer(false);
+      if (!editingCustomer) { setCustomerQuery(""); setCustomerTab("Active"); }
+      setCustomerNotice(`${record.name} was ${editingCustomer ? "updated" : "added"}.`);
+    } finally {
+      setCustomerFormBusy(false);
+    }
   }
 
   async function toggleCustomer(customer: Customer) {
+    const action = customer.status === "Active" ? "delete" : "restore";
+    const requiredRight = action === "delete" ? "delete_customer" : "edit_customer";
+    if (!canRight(requiredRight)) {
+      setCustomerLoadError(`You do not have permission to ${action} customers.`);
+      return;
+    }
+    setCustomerLoadError("");
+    setCustomerNotice("");
     try {
-      const action = customer.status === "Active" ? "delete" : "restore";
       const response = await fetch(`/api/customers/${encodeURIComponent(customer.code)}`, {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }),
       });
@@ -637,7 +698,7 @@ export default function WorkspaceClient({
         <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="mb-2 inline-flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#0f766e]"><span className="h-1.5 w-1.5 rounded-full bg-[#14b8a6]"/>Business snapshot</div>
-            <h1 className="text-[25px] font-bold tracking-tight text-slate-900 md:text-[28px]">Good morning, Alex</h1>
+            <h1 className="text-[25px] font-bold tracking-tight text-slate-900 md:text-[28px]">Welcome, {currentUser.name || "User"}</h1>
             <p className="mt-1.5 text-[11px] text-slate-500">A clear view of your operations, activity, and performance.</p>
           </div>
           <div className="flex gap-2">
@@ -675,7 +736,7 @@ export default function WorkspaceClient({
           </article>
           <aside className="rounded-[13px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
             <div><h2 className="text-[12px] font-bold text-slate-800">Quick actions</h2><p className="mt-0.5 text-[9px] text-slate-400">Go straight to a workspace tool.</p></div>
-            <div className="mt-3 space-y-1.5">{[["users","Add customer","Customers"],["box","Add product","Products"],["cart","Create sale","Sales"],["chart","Generate report","Reports"]].map(([icon,label,module]) => <button key={label} onClick={() => selectModule(module as ModuleName)} className="group flex h-10 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[10px] font-semibold text-slate-600 transition hover:bg-blue-50/70 hover:text-[#1d4ed8]"><span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-slate-50 text-slate-500 transition group-hover:bg-white group-hover:text-[#2563eb]"><Icon name={icon} size={14}/></span><span className="flex-1">{label}</span><span aria-hidden="true" className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-500">→</span></button>)}</div>
+            <div className="mt-3 space-y-1.5">{([["users","Add customer","Customers"],["box","Add product","Products"],["cart","Create sale","Sales"],["chart","Generate report","Reports"]] as [string, string, ModuleName][]).filter(([,,mod]) => allowedModules.includes(mod)).map(([icon,label,module]) => <button key={label} onClick={() => selectModule(module)} className="group flex h-10 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[10px] font-semibold text-slate-600 transition hover:bg-blue-50/70 hover:text-[#1d4ed8]"><span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-slate-50 text-slate-500 transition group-hover:bg-white group-hover:text-[#2563eb]"><Icon name={icon} size={14}/></span><span className="flex-1">{label}</span><span aria-hidden="true" className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-500">→</span></button>)}</div>
           </aside>
         </section>
       </div>
@@ -819,21 +880,21 @@ export default function WorkspaceClient({
                   <span className="mt-1 block text-[9px] font-normal text-slate-400">Assigned automatically and cannot be changed.</span>
                 </label>
                 <label className="text-[11px] font-semibold text-slate-700">Payment terms
-                  <select name="terms" defaultValue={customerModal?.terms ?? "Net 30"} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[12px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"><option>COD</option><option>Prepaid</option><option>Net 7</option><option>Net 15</option><option>Net 30</option><option>Net 45</option><option>Net 60</option><option>Net 90</option></select>
+                  <select name="terms" defaultValue={customerModal?.terms ?? "Net 30"} onChange={() => setCustomerFormError("")} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 text-[12px] text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">{PAYMENT_TERMS.map((term) => <option key={term} value={term}>{term}</option>)}</select>
                 </label>
                 <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">Customer name
                   <input name="name" required autoFocus defaultValue={customerModal?.name ?? ""} onChange={() => setCustomerFormError("")} placeholder="Enter registered customer name" maxLength={100} className="mt-1.5 h-10 w-full rounded-[8px] border border-slate-200 px-3 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
                 </label>
                 <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">Business address
-                  <textarea name="address" required maxLength={200} rows={3} defaultValue={customerModal?.address ?? ""} placeholder="Street, city, region" className="mt-1.5 w-full resize-y rounded-[8px] border border-slate-200 px-3 py-2.5 text-[12px] leading-5 text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                  <textarea name="address" required maxLength={200} rows={3} defaultValue={customerModal?.address ?? ""} onChange={() => setCustomerFormError("")} placeholder="Street, city, region" className="mt-1.5 w-full resize-y rounded-[8px] border border-slate-200 px-3 py-2.5 text-[12px] leading-5 text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
                 </label>
               </div>
             </div>
             <footer className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
-              <p className="text-[9px] text-slate-400">Changes are saved to the shared customer directory.</p>
+              <p className="text-[9px] text-slate-400">Changes are saved and recorded in the audit log.</p>
               <div className="flex gap-2">
-                <button type="button" onClick={closeCustomerDialogs} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button>
-                <button type="submit" className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[10px] font-bold text-white transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200">{customerModal ? "Save changes" : "Create customer"}</button>
+                <button type="button" disabled={customerFormBusy} onClick={closeCustomerDialogs} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50">Cancel</button>
+                <button type="submit" disabled={customerFormBusy} className="h-9 rounded-[8px] bg-[#2563eb] px-4 text-[10px] font-bold text-white transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-60">{customerFormBusy ? "Saving…" : customerModal ? "Save changes" : "Create customer"}</button>
               </div>
             </footer>
           </form>
@@ -857,6 +918,36 @@ export default function WorkspaceClient({
                 <h3 className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Business address</h3>
                 <p className="mt-2 text-[12px] leading-5 text-slate-700">{customerDetails.address || "No address on file."}</p>
               </section>
+              {(() => {
+                const accountBalance = customerBalances.find((item) => item.cust_no === customerDetails.code);
+                const formatMoney = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+                return (
+                  <section aria-label="Customer balance summary" className="rounded-[10px] border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Financial balance</h3>
+                      {accountBalance && (
+                        <span className={`inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold ${accountBalance.status === "Overdue" ? "bg-rose-50 text-rose-700" : accountBalance.status === "Open" ? "bg-blue-50 text-blue-700" : "bg-emerald-50 text-emerald-700"}`}>
+                          {accountBalance.status}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      <div className="rounded-[8px] bg-slate-50 px-3 py-2">
+                        <span className="block text-[8px] font-semibold uppercase text-slate-400">Total sales</span>
+                        <span className="mt-0.5 block text-[12px] font-bold text-slate-800">{formatMoney(accountBalance?.total_sales ?? 0)}</span>
+                      </div>
+                      <div className="rounded-[8px] bg-slate-50 px-3 py-2">
+                        <span className="block text-[8px] font-semibold uppercase text-slate-400">Total paid</span>
+                        <span className="mt-0.5 block text-[12px] font-bold text-emerald-700">{formatMoney(accountBalance?.total_paid ?? 0)}</span>
+                      </div>
+                      <div className="rounded-[8px] bg-slate-50 px-3 py-2">
+                        <span className="block text-[8px] font-semibold uppercase text-slate-400">Outstanding</span>
+                        <span className="mt-0.5 block text-[12px] font-bold text-slate-900">{formatMoney(accountBalance?.outstanding_balance ?? 0)}</span>
+                      </div>
+                    </div>
+                  </section>
+                );
+              })()}
               <section className="rounded-[10px] border border-slate-200 p-4">
                 <h3 className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Record activity</h3>
                 <p className="mt-2 text-[11px] leading-5 text-slate-600">{customerDetails.stamp}</p>
@@ -1308,7 +1399,7 @@ export default function WorkspaceClient({
                   <td className="px-3 text-slate-500">{sale.employeeName}</td>
                   <td className="px-3 text-center text-slate-500">{sale.lineItems.length || "—"}</td>
                   <td className="px-5 text-right font-bold text-slate-800">{formatCurrency(sale.total)}</td>
-                  <td className="px-4"><span className="mr-2 text-[9px] text-slate-500">{sale.status??"Active"}</span>{(sale.status==="Inactive"?canRight("edit_sale"):canRight("delete_sale"))&&<button type="button" className="text-blue-700 underline" onClick={async()=>{const action=sale.status==="Inactive"?"restore":"delete";const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({action})});if(res.ok)await loadSales();else setSalesLoadError(await apiError(res));}}>{sale.status==="Inactive"?"Restore":"Delete"}</button>}</td>
+                  <td className="px-4"><div className="flex flex-wrap items-center gap-2"><span className={`inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold ${sale.status === "Inactive" ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{sale.status??"Active"}</span>{(sale.status==="Inactive"?canRight("edit_sale"):canRight("delete_sale"))&&<button type="button" className="text-blue-700 underline" onClick={async()=>{const action=sale.status==="Inactive"?"restore":"delete";const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({action})});if(res.ok)await loadSales();else setSalesLoadError(await apiError(res));}}>{sale.status==="Inactive"?"Restore":"Delete"}</button>}</div>{sale.stamp&&<span className="mt-0.5 block text-[8px] text-slate-400">{sale.stamp}</span>}</td>
                 </tr>)}
               </tbody>
             </table>
@@ -1317,7 +1408,7 @@ export default function WorkspaceClient({
             <p className="mt-1 text-[9px] text-slate-400">Create a sale to see its transaction summary here.</p>
             {canRight("add_sale") && <button type="button" onClick={startSaleDraft} className="mt-3 h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Create first sale</button>}
           </div>}
-          {selectedSaleCode&&(()=>{const sale=sales.find(x=>x.code===selectedSaleCode);if(!sale)return null;const canSeeLines=canRight("view_sale_detail")||canRight("edit_sale_detail")||canRight("delete_sale_detail");return <section className="border-t border-slate-100 p-5"><div className="flex items-center justify-between"><div><h3 className="text-sm font-bold text-slate-900">Sale details · {sale.code}</h3><p className="text-xs text-slate-500">Unit price is looked up from price history using this transaction&apos;s sales date.</p></div><button type="button" onClick={()=>setSelectedSaleCode("")} className="text-sm text-slate-500">Close</button></div>{canSeeLines||canRight("add_sale_detail")?<>{canSeeLines?<div className="mt-3 divide-y rounded-lg border">{sale.lineItems.map(line=><div key={line.id} className="flex flex-wrap items-center gap-3 p-3 text-xs"><span className="min-w-40 flex-1">{line.productCode} · {line.description}</span>{editingDetail?.id===line.id?<><select aria-label="Edit detail product" className="rounded border p-2" value={editingDetail.productCode} onChange={e=>setEditingDetail({...editingDetail,productCode:e.target.value})}>{products.filter(p=>p.status==="Active").map(p=><option key={p.code} value={p.code}>{p.code} · {p.description}</option>)}</select><input aria-label="Edit detail quantity" className="w-20 rounded border p-2" type="number" min="1" step="1" value={editingDetail.quantity} onChange={e=>setEditingDetail({...editingDetail,quantity:e.target.value})}/><button type="button" className="text-blue-700" onClick={async()=>{const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}/details`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({id:line.id,prod_code:editingDetail.productCode,quantity:Number(editingDetail.quantity)})});if(!res.ok)setSalesLoadError(await apiError(res));else{setEditingDetail(null);await loadSales();}}}>Save</button></>:<><span>{line.quantity} × {formatCurrency(line.unitPrice)} = <b>{formatCurrency(line.quantity*line.unitPrice)}</b></span>{canRight("edit_sale_detail")&&<button type="button" className="text-blue-700 underline" onClick={()=>setEditingDetail({id:line.id,productCode:line.productCode,quantity:String(line.quantity)})}>Edit</button>}{canRight("delete_sale_detail")&&<button type="button" className="text-rose-700 underline" onClick={async()=>{const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}/details?id=${line.id}`,{method:"DELETE"});if(!res.ok)setSalesLoadError(await apiError(res));else await loadSales();}}>Delete</button>}</>}</div>)}</div>:<p className="mt-3 text-xs text-slate-500">Existing lines are hidden because View Sale Detail is not granted.</p>}{canRight("add_sale_detail")&&<form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={async e=>{e.preventDefault();const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}/details`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({prod_code:detailProduct,quantity:Number(detailQuantity)})});if(!res.ok)setSalesLoadError(await apiError(res));else{setDetailProduct("");setDetailQuantity("1");await loadSales();}}}><label className="text-xs font-semibold">Add product<select className="mt-1 block min-w-64 rounded border p-2" required value={detailProduct} onChange={e=>setDetailProduct(e.target.value)}><option value="">Choose active product</option>{products.filter(p=>p.status==="Active").map(p=><option key={p.code} value={p.code}>{p.code} · {p.description}</option>)}</select></label><label className="text-xs font-semibold">Quantity<input className="mt-1 block w-24 rounded border p-2" type="number" min="1" step="1" required value={detailQuantity} onChange={e=>setDetailQuantity(e.target.value)}/></label><button className="h-9 rounded bg-blue-600 px-4 text-xs font-semibold text-white">Add item</button></form>}<p className="mt-3 text-right text-sm font-bold">Transaction total: {formatCurrency(sale.total)}</p></>:<p className="mt-3 text-xs text-amber-700">Sale detail access is required to continue.</p>}</section>})()}
+          {selectedSaleCode&&(()=>{const sale=sales.find(x=>x.code===selectedSaleCode);if(!sale)return null;const canSeeLines=canRight("view_sale_detail")||canRight("edit_sale_detail")||canRight("delete_sale_detail");const isSaleInactive=sale.status==="Inactive";return <section className="border-t border-slate-100 p-5"><div className="flex items-center justify-between"><div><h3 className="text-sm font-bold text-slate-900">Sale details · {sale.code}</h3><p className="text-xs text-slate-500">Unit price is looked up from price history using this transaction&apos;s sales date ({formatDate(sale.saleDate)}).{sale.stamp?` · ${sale.stamp}`:""}</p></div><button type="button" onClick={()=>setSelectedSaleCode("")} className="text-sm text-slate-500">Close</button></div>{canSeeLines||canRight("add_sale_detail")?<>{canSeeLines?<div className="mt-3 divide-y rounded-lg border">{sale.lineItems.map(line=><div key={line.id} className="flex flex-wrap items-center gap-3 p-3 text-xs"><span className="min-w-40 flex-1">{line.productCode} · {line.description}</span>{editingDetail?.id===line.id?<><select aria-label="Edit detail product" className="rounded border p-2" value={editingDetail.productCode} onChange={e=>setEditingDetail({...editingDetail,productCode:e.target.value})}>{products.filter(p=>p.status==="Active").map(p=>{const ep=getPriceEntryAsOf(priceEntries,p.code,sale.saleDate);return <option key={p.code} value={p.code} disabled={!ep}>{p.code} · {p.description} — {ep?formatCurrency(ep.amount):"No price"}</option>;})}</select><input aria-label="Edit detail quantity" className="w-20 rounded border p-2" type="number" min="1" step="1" value={editingDetail.quantity} onChange={e=>setEditingDetail({...editingDetail,quantity:e.target.value})}/><button type="button" className="text-blue-700" onClick={async()=>{const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}/details`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({id:line.id,prod_code:editingDetail.productCode,quantity:Number(editingDetail.quantity)})});if(!res.ok)setSalesLoadError(await apiError(res));else{setEditingDetail(null);await loadSales();}}}>Save</button><button type="button" className="text-slate-500" onClick={()=>setEditingDetail(null)}>Cancel</button></>:<><span>{line.quantity} × {formatCurrency(line.unitPrice)} = <b>{formatCurrency(line.quantity*line.unitPrice)}</b></span>{!isSaleInactive&&canRight("edit_sale_detail")&&<button type="button" className="text-blue-700 underline" onClick={()=>setEditingDetail({id:line.id,productCode:line.productCode,quantity:String(line.quantity)})}>Edit</button>}{!isSaleInactive&&canRight("delete_sale_detail")&&<button type="button" className="text-rose-700 underline" onClick={async()=>{const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}/details?id=${line.id}`,{method:"DELETE"});if(!res.ok)setSalesLoadError(await apiError(res));else await loadSales();}}>Delete</button>}</>}</div>)}</div>:<p className="mt-3 text-xs text-slate-500">Existing lines are hidden because View Sale Detail is not granted.</p>}{isSaleInactive?<p className="mt-3 text-xs text-amber-700">This sale is soft-deleted. Restore it to add, edit, or delete line items.</p>:canRight("add_sale_detail")&&<form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={async e=>{e.preventDefault();const res=await fetch(`/api/sales/${encodeURIComponent(sale.code)}/details`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({prod_code:detailProduct,quantity:Number(detailQuantity)})});if(!res.ok)setSalesLoadError(await apiError(res));else{setDetailProduct("");setDetailQuantity("1");await loadSales();}}}><label className="text-xs font-semibold">Add product<select className="mt-1 block min-w-64 rounded border p-2" required value={detailProduct} onChange={e=>setDetailProduct(e.target.value)}><option value="">Choose active product</option>{products.filter(p=>p.status==="Active").map(p=>{const ep=getPriceEntryAsOf(priceEntries,p.code,sale.saleDate);return <option key={p.code} value={p.code} disabled={!ep}>{p.code} · {p.description} — {ep?formatCurrency(ep.amount):"No price on date"}</option>;})}</select></label><label className="text-xs font-semibold">Quantity<input className="mt-1 block w-24 rounded border p-2" type="number" min="1" step="1" required value={detailQuantity} onChange={e=>setDetailQuantity(e.target.value)}/></label><button className="h-9 rounded bg-blue-600 px-4 text-xs font-semibold text-white">Add item</button></form>}<p className="mt-3 text-right text-sm font-bold">Transaction total: {formatCurrency(sale.total)}</p></>:<p className="mt-3 text-xs text-amber-700">Sale detail access is required to continue.</p>}</section>})()}
           <footer className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[8px] leading-4 text-slate-500 sm:px-6">Transactions are stored in the database; deleted records remain available for authorized restoration.</footer>
         </section>
       </div>
@@ -1350,11 +1441,38 @@ export default function WorkspaceClient({
       };
     });
     const openBalanceRows = balanceRows.filter((row) => row.balance > 0);
-    const customerBalanceRows = [...balanceRows.reduce((map, row) => {
-      const current = map.get(row.sale.customerCode) ?? { code: row.sale.customerCode, name: row.sale.customerName, sales: 0, total: 0, paid: 0, balance: 0 };
-      current.sales += 1; current.total += row.sale.total; current.paid += row.paid; current.balance += row.balance; map.set(row.sale.customerCode, current); return map;
-    }, new Map<string, {code:string;name:string;sales:number;total:number;paid:number;balance:number}>()).values()]
-      .filter(row => `${row.code} ${row.name}`.toLowerCase().includes(paymentQuery.trim().toLowerCase()));
+    const customerBalanceRows = (customerBalances.length > 0
+      ? customerBalances.map((row) => ({
+          code: row.cust_no,
+          name: row.cust_name,
+          terms: row.pay_terms,
+          sales: row.sales_count,
+          total: row.total_sales,
+          paid: row.total_paid,
+          balance: row.outstanding_balance,
+          status: row.status,
+        }))
+      : [...balanceRows.reduce((map, row) => {
+          const current = map.get(row.sale.customerCode) ?? {
+            code: row.sale.customerCode,
+            name: row.sale.customerName,
+            terms: row.terms,
+            sales: 0,
+            total: 0,
+            paid: 0,
+            balance: 0,
+            status: "Settled" as "Settled" | "Open" | "Overdue",
+          };
+          current.sales += 1;
+          current.total += row.sale.total;
+          current.paid += row.paid;
+          current.balance += row.balance;
+          if (row.status === "Overdue") current.status = "Overdue";
+          else if (current.balance > 0 && current.status !== "Overdue") current.status = "Open";
+          map.set(row.sale.customerCode, current);
+          return map;
+        }, new Map<string, { code: string; name: string; terms: string; sales: number; total: number; paid: number; balance: number; status: "Settled" | "Open" | "Overdue" }>()).values()]
+    ).filter((row) => `${row.code} ${row.name} ${row.terms}`.toLowerCase().includes(paymentQuery.trim().toLowerCase()));
     const totalCollected = payments.reduce((total, payment) => total + payment.amount, 0);
     const totalOutstanding = openBalanceRows.reduce((total, row) => total + row.balance, 0);
     const overdueBalance = openBalanceRows
@@ -1447,7 +1565,7 @@ export default function WorkspaceClient({
                   <button type="button" onClick={() => { setPaymentDraft(null); setPaymentFormError(""); }} className="h-9 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 transition hover:bg-slate-50">Cancel</button>
                   <button type="submit" disabled={!openBalanceRows.length} className="h-9 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white shadow-[0_5px_12px_rgba(37,99,235,.15)] transition hover:bg-[#1d4ed8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-50">Record payment</button>
                 </div>
-                <p className="mt-3 text-[8px] leading-4 text-slate-400">Preview only. This records a sample payment; it does not move funds.</p>
+                <p className="mt-3 text-[8px] leading-4 text-slate-400">Recorded payments are saved to the database and update the sale balance immediately.</p>
               </aside>
             </div>
           </form>
@@ -1487,7 +1605,7 @@ export default function WorkspaceClient({
           {paymentTab === "Payments" ? <section role="tabpanel" id="payments-panel" aria-labelledby="payments-tab" className="space-y-5 p-5 sm:p-6">
             <div className="grid gap-3 sm:grid-cols-3">
               {[
-                { label: "Payments recorded", value: payments.length, helper: "Preview payment entries", icon: "wallet" },
+                { label: "Payments recorded", value: payments.length, helper: "Saved payment entries", icon: "wallet" },
                 { label: "Collected", value: formatCurrency(totalCollected), helper: "Applied to sales", icon: "chart" },
                 { label: "Outstanding", value: formatCurrency(totalOutstanding), helper: `${openBalanceRows.length} open sales`, icon: "cart" },
               ].map((stat) => <article key={stat.label} className="rounded-[12px] border border-[#e7eaf0] bg-white p-4">
@@ -1561,13 +1679,13 @@ export default function WorkspaceClient({
                 </table>
               </div> : <div className="px-5 py-10 text-center">
                 <p className="text-[11px] font-semibold text-slate-700">{openBalanceRows.length ? "No balances match this search" : "All sales are paid"}</p>
-                <p className="mt-1 text-[9px] text-slate-400">{openBalanceRows.length ? "Try another customer or sale number." : "There are no outstanding customer balances in this preview."}</p>
+                <p className="mt-1 text-[9px] text-slate-400">{openBalanceRows.length ? "Try another customer or sale number." : "There are no outstanding customer balances."}</p>
                 {paymentQuery && <button type="button" onClick={() => setPaymentQuery("")} className="mt-3 h-8 rounded-[8px] border border-slate-200 px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search</button>}
               </div>}
             </section>
             <section aria-label="Customer balances" className="overflow-hidden rounded-[12px] border border-[#e7eaf0]">
-              <header className="border-b border-slate-100 px-4 py-4"><h2 className="text-[12px] font-bold text-slate-900">Customer balances</h2><p className="mt-1 text-[9px] text-slate-400">Totals across all active transactions for each customer.</p></header>
-              {customerBalanceRows.length?<div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left"><thead><tr className="h-10 bg-slate-50 text-[8px] font-bold uppercase tracking-[.1em] text-slate-400"><th className="px-4">Customer</th><th className="px-3 text-center">Sales</th><th className="px-3 text-right">Sales total</th><th className="px-3 text-right">Paid</th><th className="px-4 text-right">Balance due</th></tr></thead><tbody>{customerBalanceRows.map(row=><tr key={row.code} className="h-12 border-t border-slate-100 text-[10px]"><td className="px-4 font-semibold">{row.name}</td><td className="px-3 text-center">{row.sales}</td><td className="px-3 text-right">{formatCurrency(row.total)}</td><td className="px-3 text-right">{formatCurrency(row.paid)}</td><td className="px-4 text-right font-bold">{formatCurrency(row.balance)}</td></tr>)}</tbody></table></div>:<p className="p-6 text-center text-xs text-slate-500">No customer balance records.</p>}
+              <header className="border-b border-slate-100 px-4 py-4"><h2 className="text-[12px] font-bold text-slate-900">Customer balances</h2><p className="mt-1 text-[9px] text-slate-400">Aggregated sales totals, payments received, and outstanding balances per customer.</p></header>
+              {customerBalanceRows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left"><thead><tr className="h-10 bg-slate-50 text-[8px] font-bold uppercase tracking-[.1em] text-slate-400"><th className="px-4">Customer</th><th className="px-3">Terms</th><th className="px-3 text-center">Sales</th><th className="px-3 text-right">Sales total</th><th className="px-3 text-right">Paid</th><th className="px-3 text-right">Balance due</th><th className="px-4">Status</th></tr></thead><tbody>{customerBalanceRows.map((row) => <tr key={row.code} className="h-14 border-t border-slate-100 text-[10px] hover:bg-slate-50/70"><td className="px-4"><span className="block font-semibold text-slate-800">{row.name}</span><span className="mt-0.5 block text-[8px] text-slate-400">{row.code}</span></td><td className="px-3 text-slate-500">{row.terms}</td><td className="px-3 text-center text-slate-600">{row.sales}</td><td className="px-3 text-right text-slate-700">{formatCurrency(row.total)}</td><td className="px-3 text-right text-emerald-700">{formatCurrency(row.paid)}</td><td className="px-3 text-right font-bold text-slate-900">{formatCurrency(row.balance)}</td><td className="px-4"><span className={`inline-flex rounded-full px-2 py-1 text-[8px] font-bold ${row.status === "Overdue" ? "bg-rose-50 text-rose-700" : row.status === "Open" ? "bg-blue-50 text-blue-700" : "bg-emerald-50 text-emerald-700"}`}>{row.status}</span></td></tr>)}</tbody></table></div> : <p className="p-6 text-center text-xs text-slate-500">No customer balance records.</p>}
             </section>
           </section>}
           <footer className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[8px] leading-4 text-slate-500 sm:px-6">Payment entries and balances are stored in the database. Recording a payment updates the sale&apos;s remaining balance immediately.</footer>
@@ -1583,6 +1701,7 @@ export default function WorkspaceClient({
         onTabChange={setHrTab}
         role={role}
         canViewJobHistory={role !== "User" || grantedRights.includes("view_job_history")}
+        grantedRights={grantedRights}
       />;
     }
     if (activeModule === "Reports") return <ReportCenter role={role} grantedRights={grantedRights}/>;
