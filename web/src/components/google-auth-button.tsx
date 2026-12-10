@@ -65,7 +65,7 @@ export function GoogleAuthButton({ mode, disabled = false, onError }: GoogleAuth
       type="button"
       onClick={handleGoogleAuth}
       disabled={disabled || isRedirecting || !isSupabaseConfigured}
-      className="flex h-12 w-full items-center justify-center gap-3 rounded-[11px] border border-slate-200/90 bg-white px-4 text-[12px] font-semibold text-slate-700 shadow-[0_2px_8px_rgba(15,23,42,.06)] transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-65"
+      className="flex h-12 w-full items-center justify-center gap-3 rounded-[11px] border border-white/15 bg-white/[0.06] px-4 text-[13px] font-semibold text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-sm transition hover:border-cyan-400/40 hover:bg-white/[0.11] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-55"
     >
       <svg aria-hidden="true" className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24">
         <path
@@ -93,9 +93,9 @@ export function GoogleAuthButton({ mode, disabled = false, onError }: GoogleAuth
 export function AuthDivider({ label }: { label: string }) {
   return (
     <div className="relative flex items-center gap-3 py-0.5" role="separator" aria-label={label}>
-      <span aria-hidden="true" className="h-px flex-1 bg-slate-200" />
-      <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-slate-400">{label}</span>
-      <span aria-hidden="true" className="h-px flex-1 bg-slate-200" />
+      <span aria-hidden="true" className="h-px flex-1 bg-white/10" />
+      <span className="font-mono text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">{label}</span>
+      <span aria-hidden="true" className="h-px flex-1 bg-white/10" />
     </div>
   );
 }

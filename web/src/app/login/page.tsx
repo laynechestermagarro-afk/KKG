@@ -129,20 +129,20 @@ function LoginForm() {
       eyebrow="Welcome back"
       title="Sign in to your workspace"
       description="Use your approved Hope, Inc. account to continue."
-      footer={<p className="text-center text-[12px] text-slate-500">New to Hope, Inc.? <Link href="/register" className="font-bold text-sky-700 hover:text-sky-800">Create an account</Link></p>}
+      footer={<p className="text-center text-[12px] text-slate-400">New to Hope, Inc.? <Link href="/register" className="font-bold text-cyan-400 hover:text-cyan-300">Create an account</Link></p>}
     >
       <div className="space-y-4">
-        {hasPendingRegistration && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-100 bg-emerald-50 px-3.5 py-3 text-[11px] leading-5 text-emerald-800">{pendingBannerMessage}</div>}
-        {hasVerifiedEmail && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-100 bg-emerald-50 px-3.5 py-3 text-[11px] leading-5 text-emerald-800">Your email is verified. Once a Superadmin approves your account, you can sign in below.</div>}
-        {hasPasswordSet && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-100 bg-emerald-50 px-3.5 py-3 text-[11px] leading-5 text-emerald-800">Your password has been saved.</div>}
-        {resendMessage && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-100 bg-emerald-50 px-3.5 py-3 text-[11px] leading-5 text-emerald-800">{resendMessage}</div>}
-        {authErrorMessage && <div role="alert" className="rounded-[11px] border border-rose-100 bg-rose-50 px-3.5 py-3 text-[11px] leading-5 text-rose-800">{authErrorMessage}</div>}
-        {accountState && <div role="status" className="rounded-[11px] border border-amber-100 bg-amber-50 px-3.5 py-3 text-[11px] leading-5 text-amber-900">{accountState === "pending" ? (providerParam === "google" ? "Your Google account is awaiting Superadmin approval." : "Your account is awaiting Superadmin approval.") : accountState === "blocked" ? "This account has been blocked. Contact your administrator." : "We could not verify this account. Contact your administrator."}</div>}
-        {!isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-amber-100 bg-amber-50 px-3.5 py-3 text-[11px] leading-5 text-amber-900">Supabase is not configured. Sign-in is unavailable.</div>}
+        {hasPendingRegistration && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-3 text-[11px] leading-5 text-emerald-200">{pendingBannerMessage}</div>}
+        {hasVerifiedEmail && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-3 text-[11px] leading-5 text-emerald-200">Your email is verified. Once a Superadmin approves your account, you can sign in below.</div>}
+        {hasPasswordSet && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-3 text-[11px] leading-5 text-emerald-200">Your password has been saved.</div>}
+        {resendMessage && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-3 text-[11px] leading-5 text-emerald-200">{resendMessage}</div>}
+        {authErrorMessage && <div role="alert" className="rounded-[11px] border border-rose-400/30 bg-rose-500/10 px-3.5 py-3 text-[11px] leading-5 text-rose-200">{authErrorMessage}</div>}
+        {accountState && <div role="status" className="rounded-[11px] border border-amber-400/30 bg-amber-500/10 px-3.5 py-3 text-[11px] leading-5 text-amber-200">{accountState === "pending" ? (providerParam === "google" ? "Your Google account is awaiting Superadmin approval." : "Your account is awaiting Superadmin approval.") : accountState === "blocked" ? "This account has been blocked. Contact your administrator." : "We could not verify this account. Contact your administrator."}</div>}
+        {!isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-amber-400/30 bg-amber-500/10 px-3.5 py-3 text-[11px] leading-5 text-amber-200">Supabase is not configured. Sign-in is unavailable.</div>}
         {error && (
-          <div role="alert" className="space-y-2 rounded-[11px] border border-rose-100 bg-rose-50 px-3.5 py-3 text-[10px] leading-5 text-rose-800">
+          <div role="alert" className="space-y-2 rounded-[11px] border border-rose-400/30 bg-rose-500/10 px-3.5 py-3 text-[11px] leading-5 text-rose-200">
             <div className="flex items-start gap-2.5">
-              <span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-100 font-bold">!</span>
+              <span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-500/25 font-bold text-rose-200">!</span>
               <span>{error}</span>
             </div>
             {unconfirmedEmail && (
@@ -150,7 +150,7 @@ function LoginForm() {
                 type="button"
                 onClick={resendConfirmation}
                 disabled={isResending}
-                className="ml-6 inline-flex items-center rounded-[8px] border border-rose-200 bg-white px-3 py-1.5 text-[10px] font-bold text-rose-800 transition hover:bg-rose-100/60 disabled:opacity-60"
+                className="ml-6 inline-flex items-center rounded-[8px] border border-rose-400/35 bg-rose-500/15 px-3 py-1.5 text-[11px] font-bold text-rose-100 transition hover:bg-rose-500/25 disabled:opacity-60"
               >
                 {isResending ? "Sending confirmation email..." : "Resend confirmation email"}
               </button>
@@ -164,9 +164,9 @@ function LoginForm() {
         <form onSubmit={submit} className="space-y-4" aria-busy={isSubmitting}>
           <AuthField name="email" label="Work email" type="email" autoComplete="email" placeholder="you@company.com"/>
           <AuthField name="password" label="Password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" minLength={6} trailing={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)}/>}/>
-          <div className="-mt-1 flex justify-end"><Link href="/forgot-password" className="text-[11px] font-semibold text-sky-700 transition hover:text-sky-800">Forgot password?</Link></div>
-          <button type="submit" disabled={isSubmitting} className="group flex h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#0284c7] text-[13px] font-bold text-white shadow-[0_8px_18px_rgba(2,132,199,.22)] transition hover:bg-[#0369a1] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200 disabled:cursor-wait disabled:opacity-70">{isSubmitting ? "Signing in..." : "Sign in"}{!isSubmitting && <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>}</button>
-          <p className="pt-1 text-center text-[10px] text-slate-400">Access is provided by your Hope, Inc. administrator.</p>
+          <div className="-mt-1 flex justify-end"><Link href="/forgot-password" className="text-[11px] font-semibold text-cyan-400 transition hover:text-cyan-300">Forgot password?</Link></div>
+          <button type="submit" disabled={isSubmitting} className="group flex h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#06b6d4] text-[13px] font-bold text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-400/30 disabled:cursor-wait disabled:opacity-70">{isSubmitting ? "Signing in..." : "Sign in"}{!isSubmitting && <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>}</button>
+          <p className="pt-1 text-center text-[10px] text-slate-500">Access is provided by your Hope, Inc. administrator.</p>
         </form>
       </div>
     </AuthFrame>
