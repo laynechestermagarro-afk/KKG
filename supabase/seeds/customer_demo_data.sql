@@ -1,21 +1,35 @@
--- [S2-DBA-05] Extended realistic Customer demo dataset for QA and demonstrations.
+-- [S2-DBA-05] Extra customer demo data for QA and demonstrations.
 --
--- Supplements the five baseline prototype customers (C-001 through C-005) from
--- supabase/migrations/20261206090200_seed_customer_product_demo.sql with ten
--- additional accounts spanning all supported pay_terms values (COD, Prepaid,
--- Net 7, Net 15, Net 30, Net 45, Net 60, Net 90) plus active and soft-deleted
--- states. Safe to re-run: existing rows are preserved via ON CONFLICT DO NOTHING.
+-- Rewritten 2026-12-09 for the live HOPE customer table (custno varchar(5),
+-- custname varchar(20), address varchar(50), payterm COD / 30D / 45D). The
+-- first version used the archived cust_no / cust_name / pay_terms columns and
+-- pay terms such as 'Net 60' that the live pay_ck check does not allow.
+--
+-- 20261028090000_hope_base_schema.sql already loads customers C0001-C0082.
+-- This adds ten more (C0083-C0092) covering all three pay terms, with C0091
+-- soft-deleted so the restore flow can be demonstrated.
+--
+-- Loaded by `npx.cmd supabase db reset` (config.toml [db.seed]). Safe to run
+-- again: existing customers are left as they are. The stamp and audit
+-- triggers fill stamp and audit_log as for any other insert.
 
-INSERT INTO public.customer (cust_no, cust_name, address, pay_terms, is_deleted, stamp)
-VALUES
-    ('C-006', 'Summit Logistics Co.',        '410 Harbor Blvd, Cebu City',         'Net 60',  false, 'CREATED system 2026-10-06 08:30 AM'),
-    ('C-007', 'Greenfield Medical Clinic',   '88 Rizal Ave, Makati City',          'Net 30',  false, 'CREATED system 2026-10-06 09:15 AM'),
-    ('C-008', 'Aurora Design Collective',    '15 Bonifacio High St, Taguig',       'Net 7',   false, 'CREATED system 2026-10-07 10:00 AM'),
-    ('C-009', 'Pacific Rim Hardware Supply', '902 Ortigas Center, Pasig City',     'Net 90',  false, 'CREATED system 2026-10-07 11:45 AM'),
-    ('C-010', 'Solstice Roasters & Cafe',    '24 Maginhawa St, Quezon City',       'COD',     false, 'CREATED system 2026-10-08 01:20 PM'),
-    ('C-011', 'Vanguard Security Systems',   '500 Ayala Ave, Makati City',         'Net 45',  false, 'CREATED system 2026-10-08 02:10 PM'),
-    ('C-012', 'Bluewave Marine Services',    '77 Pier South Rd, Davao City',       'Prepaid', false, 'CREATED system 2026-10-09 03:05 PM'),
-    ('C-013', 'Crestline Office Interiors',  '312 Shaw Blvd, Mandaluyong City',    'Net 15',  false, 'CREATED system 2026-10-09 04:40 PM'),
-    ('C-014', 'Legacy Printworks Ltd.',      '19 Escolta St, Manila',              'Net 30',  true,  'DELETED system 2026-10-12 05:00 PM'),
-    ('C-015', 'Horizon Cloud Partners',      '1400 IT Park, Cebu City',            'Net 60',  false, 'CREATED system 2026-10-14 09:00 AM')
-ON CONFLICT (cust_no) DO NOTHING;
+insert into public.customer (custno, custname, address, payterm)
+values
+    ('C0083', 'Summit Logistics Co',  '410 Harbor Blvd, Cebu City',      '45D'),
+    ('C0084', 'Greenfield Clinic',    '88 Rizal Ave, Makati City',       '30D'),
+    ('C0085', 'Aurora Design Co',     '15 Bonifacio High St, Taguig',    'COD'),
+    ('C0086', 'Pacific Rim Hardware', '902 Ortigas Center, Pasig City',  '45D'),
+    ('C0087', 'Solstice Roasters',    '24 Maginhawa St, Quezon City',    'COD'),
+    ('C0088', 'Vanguard Security',    '500 Ayala Ave, Makati City',      '45D'),
+    ('C0089', 'Bluewave Marine',      '77 Pier South Rd, Davao City',    'COD'),
+    ('C0090', 'Crestline Interiors',  '312 Shaw Blvd, Mandaluyong City', '30D'),
+    ('C0091', 'Legacy Printworks',    '19 Escolta St, Manila',           '30D'),
+    ('C0092', 'Horizon Cloud',        '1400 IT Park, Cebu City',         '45D')
+on conflict (custno) do nothing;
+
+-- One soft-deleted customer for the restore flow (it has no sales, so the
+-- child-record check allows it).
+update public.customer
+   set is_deleted = true
+ where custno = 'C0091'
+   and not is_deleted;
