@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
-import { hasAnyRight, requireAppUser, writeAudit } from "@/lib/auth/require-app-user";
-import { HR_READ_RIGHTS, nextSequentialCode, validateEmployee } from "@/lib/hr-validation";
+import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
+import { HR_READ_RIGHTS, validateEmployee } from "@/lib/hr-validation";
+import { EMPLOYEE_COLUMNS, employeeToApi, nextCode, splitFullName, type HopeEmployee } from "@/lib/hope-rows";
 
-const SELECT_EMPLOYEE = "employee_code,full_name,hire_date,separation_date,is_deleted,stamp,created_at";
+// Live HOPE tables employee(empno, lastname, firstname, gender, birthdate,
+// hiredate, sepdate) and jobhistory(empno, jobcode, effdate, salary, deptcode).
+// Triggers write the stamp and audit_log rows.
 
 export async function GET(request: Request) {
   const auth = await requireAppUser();
@@ -16,7 +19,7 @@ export async function GET(request: Request) {
   const query = (url.searchParams.get("q") ?? "").trim().toLowerCase().slice(0, 100);
   const status = url.searchParams.get("status") ?? "Active";
 
-  let dbQuery = auth.admin.from("employee").select(SELECT_EMPLOYEE).order("employee_code");
+  let dbQuery = auth.admin.from("employee").select(EMPLOYEE_COLUMNS).order("empno");
   if (!canSeeDeleted || status === "Active") {
     dbQuery = dbQuery.eq("is_deleted", false);
   } else if (status === "Inactive") {
@@ -26,13 +29,15 @@ export async function GET(request: Request) {
   const { data: employeeRows, error } = await dbQuery;
   if (error) return NextResponse.json({ error: "Could not load employees." }, { status: 500 });
 
+  // Current assignment: each employee's latest active job history row on or before today.
   const today = new Date().toISOString().slice(0, 10);
   const { data: historyRows } = await auth.admin
-    .from("employee_job_history")
-    .select("employee_code,job_code,department_code,effective_date,job(title),department(name)")
+    .from("jobhistory")
+    .select("empno,jobcode,deptcode,effdate,job(jobdesc),department(deptname)")
     .eq("is_deleted", false)
-    .lte("effective_date", today)
-    .order("effective_date", { ascending: false });
+    .lte("effdate", today)
+    .order("effdate", { ascending: false })
+    .limit(10000);
 
   const assignmentByEmployee = new Map<string, {
     employee_code: string;
@@ -42,19 +47,19 @@ export async function GET(request: Request) {
     department_name: string;
   }>();
   for (const row of historyRows ?? []) {
-    if (assignmentByEmployee.has(row.employee_code)) continue;
-    const jobRel = row.job as unknown as { title?: string } | { title?: string }[] | null;
-    const deptRel = row.department as unknown as { name?: string } | { name?: string }[] | null;
-    assignmentByEmployee.set(row.employee_code, {
-      employee_code: row.employee_code,
-      job_code: row.job_code,
-      department_code: row.department_code,
-      job_title: Array.isArray(jobRel) ? jobRel[0]?.title ?? "" : jobRel?.title ?? "",
-      department_name: Array.isArray(deptRel) ? deptRel[0]?.name ?? "" : deptRel?.name ?? "",
+    if (assignmentByEmployee.has(row.empno)) continue;
+    const jobRel = row.job as unknown as { jobdesc?: string } | { jobdesc?: string }[] | null;
+    const deptRel = row.department as unknown as { deptname?: string } | { deptname?: string }[] | null;
+    assignmentByEmployee.set(row.empno, {
+      employee_code: row.empno,
+      job_code: row.jobcode,
+      department_code: row.deptcode ?? "",
+      job_title: Array.isArray(jobRel) ? jobRel[0]?.jobdesc ?? "" : jobRel?.jobdesc ?? "",
+      department_name: Array.isArray(deptRel) ? deptRel[0]?.deptname ?? "" : deptRel?.deptname ?? "",
     });
   }
 
-  const employees = (employeeRows ?? []).filter((emp) => {
+  const employees = ((employeeRows ?? []) as HopeEmployee[]).map(employeeToApi).filter((emp) => {
     const assignment = assignmentByEmployee.get(emp.employee_code);
     const haystack = `${emp.employee_code} ${emp.full_name} ${assignment?.department_name ?? ""} ${assignment?.job_title ?? ""}`.toLowerCase();
     return !query || haystack.includes(query);
@@ -75,17 +80,19 @@ export async function POST(request: Request) {
   const payload = body && typeof body === "object" ? body : {};
   let code = typeof payload.employee_code === "string" ? payload.employee_code.trim() : "";
   if (!code) {
-    const { data: existing } = await auth.admin.from("employee").select("employee_code");
-    code = nextSequentialCode((existing ?? []).map((row) => row.employee_code), "E");
+    // HOPE employee numbers are five digits: 00001, 00002, ...
+    const { data: existing } = await auth.admin.from("employee").select("empno");
+    code = nextCode((existing ?? []).map((row) => row.empno), "", 5);
   }
 
   const validated = validateEmployee({ ...payload, employee_code: code });
   if ("error" in validated) return NextResponse.json({ error: validated.error }, { status: 400 });
+  const { firstname, lastname } = splitFullName(validated.data.full_name);
 
   const { data, error } = await auth.admin
     .from("employee")
-    .insert({ ...validated.data, stamp: `CREATED ${auth.user.full_name} ${new Date().toISOString()}` })
-    .select(SELECT_EMPLOYEE)
+    .insert({ empno: validated.data.employee_code, firstname, lastname, hiredate: validated.data.hire_date, sepdate: validated.data.separation_date })
+    .select(EMPLOYEE_COLUMNS)
     .single();
   if (error || !data) {
     return NextResponse.json(
@@ -93,7 +100,5 @@ export async function POST(request: Request) {
       { status: error?.code === "23505" ? 409 : 400 },
     );
   }
-
-  await writeAudit(auth.admin, auth.user, "ADD", "employee", data.employee_code, { full_name: data.full_name }).catch(() => undefined);
-  return NextResponse.json({ employee: data }, { status: 201 });
+  return NextResponse.json({ employee: employeeToApi(data as HopeEmployee) }, { status: 201 });
 }

@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
-import { hasAnyRight, requireAppUser, writeAudit } from "@/lib/auth/require-app-user";
-import { HR_READ_RIGHTS, nextSequentialCode, validateDepartment } from "@/lib/hr-validation";
+import { hasAnyRight, requireAppUser } from "@/lib/auth/require-app-user";
+import { HR_READ_RIGHTS, validateDepartment } from "@/lib/hr-validation";
+import { DEPARTMENT_COLUMNS, codeFromName, departmentToApi, type HopeDepartment } from "@/lib/hope-rows";
 
-const SELECT_DEPT = "department_code,name,description,is_deleted,stamp,created_at";
+// Live HOPE table department(deptcode, deptname). Its triggers write the
+// stamp and audit_log rows. HOPE departments have no description column.
 
 export async function GET(request: Request) {
   const auth = await requireAppUser();
@@ -16,7 +18,7 @@ export async function GET(request: Request) {
   const query = (url.searchParams.get("q") ?? "").trim().toLowerCase().slice(0, 100);
   const status = url.searchParams.get("status") ?? "Active";
 
-  let dbQuery = auth.admin.from("department").select(SELECT_DEPT).order("department_code");
+  let dbQuery = auth.admin.from("department").select(DEPARTMENT_COLUMNS).order("deptcode");
   if (!canSeeDeleted || status === "Active") {
     dbQuery = dbQuery.eq("is_deleted", false);
   } else if (status === "Inactive") {
@@ -26,9 +28,9 @@ export async function GET(request: Request) {
   const { data, error } = await dbQuery;
   if (error) return NextResponse.json({ error: "Could not load departments." }, { status: 500 });
 
-  const departments = (data ?? []).filter((row) =>
-    !query || `${row.department_code} ${row.name} ${row.description ?? ""}`.toLowerCase().includes(query),
-  );
+  const departments = ((data ?? []) as HopeDepartment[])
+    .map(departmentToApi)
+    .filter((row) => !query || `${row.department_code} ${row.name}`.toLowerCase().includes(query));
   return NextResponse.json({ departments });
 }
 
@@ -43,8 +45,8 @@ export async function POST(request: Request) {
   const payload = body && typeof body === "object" ? body : {};
   let code = typeof payload.department_code === "string" ? payload.department_code.trim() : "";
   if (!code) {
-    const { data: existing } = await auth.admin.from("department").select("department_code");
-    code = nextSequentialCode((existing ?? []).map((row) => row.department_code), "D");
+    const { data: existing } = await auth.admin.from("department").select("deptcode");
+    code = codeFromName(typeof payload.name === "string" ? payload.name : "", 3, (existing ?? []).map((row) => row.deptcode));
   }
 
   const validated = validateDepartment({ ...payload, department_code: code });
@@ -52,8 +54,8 @@ export async function POST(request: Request) {
 
   const { data, error } = await auth.admin
     .from("department")
-    .insert({ ...validated.data, stamp: `CREATED ${auth.user.full_name} ${new Date().toISOString()}` })
-    .select(SELECT_DEPT)
+    .insert({ deptcode: validated.data.department_code, deptname: validated.data.name })
+    .select(DEPARTMENT_COLUMNS)
     .single();
   if (error || !data) {
     return NextResponse.json(
@@ -61,7 +63,5 @@ export async function POST(request: Request) {
       { status: error?.code === "23505" ? 409 : 400 },
     );
   }
-
-  await writeAudit(auth.admin, auth.user, "ADD", "department", data.department_code, { name: data.name }).catch(() => undefined);
-  return NextResponse.json({ department: data }, { status: 201 });
+  return NextResponse.json({ department: departmentToApi(data as HopeDepartment) }, { status: 201 });
 }
