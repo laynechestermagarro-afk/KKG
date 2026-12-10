@@ -1,64 +1,61 @@
--- [S2-DBA-06] Customer search performance tuning and composite indexes.
+-- [S2-DBA-06] Customer search: index tuning and a pay-term filter.
 --
--- Extends 20261206090100_customer_product_views_search.sql without modifying
--- prior migrations:
---   1. Adds a partial composite B-tree index on (cust_name, cust_no) for active
---      customers so default directory listings satisfy ORDER BY cust_name, cust_no
---      without an extra sort step.
---   2. Adds a partial GIN trigram index scoped to active customers for faster
---      trigram scans on the common active-only search path.
---   3. Adds search_customers_filtered() that skips ILIKE when the search query
---      is blank and supports optional pay_terms filtering.
+-- Rewritten 2026-12-09 for the live HOPE schema. The first version used the
+-- archived cust_no / cust_name / pay_terms / search_text columns.
+--
+-- search_customers(...) (20261208100000) matches
+-- customer_search_text(custno, custname, address, payterm) and is backed by
+-- customer_search_trgm_idx. This migration adds:
+--   * customer_active_name_code_idx: the empty-search list of active
+--     customers, in the order the screen shows (name, then code);
+--   * customer_active_search_trgm_idx: the same trigram index limited to
+--     active rows, which is what most searches ask for;
+--   * search_customers_filtered(query, include_deleted, payterm): the same
+--     search plus an optional pay term filter. It returns customer rows, like
+--     search_customers, and runs as the caller.
 
 CREATE INDEX IF NOT EXISTS customer_active_name_code_idx
-    ON public.customer (cust_name, cust_no)
+    ON public.customer (custname, custno)
     WHERE NOT is_deleted;
 
-CREATE INDEX IF NOT EXISTS customer_active_search_text_trgm_idx
-    ON public.customer USING gin (search_text extensions.gin_trgm_ops)
+CREATE INDEX IF NOT EXISTS customer_active_search_trgm_idx
+    ON public.customer
+    USING gin (public.customer_search_text(custno, custname, address, payterm)
+               extensions.gin_trgm_ops)
     WHERE NOT is_deleted;
 
 CREATE OR REPLACE FUNCTION public.search_customers_filtered(
     p_query text DEFAULT '',
     p_include_deleted boolean DEFAULT false,
-    p_pay_terms text DEFAULT NULL
+    p_payterm text DEFAULT NULL
 )
-RETURNS TABLE (
-    cust_no text,
-    cust_name text,
-    address text,
-    pay_terms text,
-    is_deleted boolean,
-    stamp text
-)
+RETURNS SETOF public.customer
 LANGUAGE plpgsql
 STABLE
 SET search_path = ''
 AS $$
 DECLARE
     v_trimmed text := btrim(coalesce(p_query, ''));
-    v_terms text := nullif(btrim(coalesce(p_pay_terms, '')), '');
-    v_pattern text;
+    v_payterm text := nullif(upper(btrim(coalesce(p_payterm, ''))), '');
 BEGIN
     IF v_trimmed = '' THEN
         RETURN QUERY
-        SELECT c.cust_no, c.cust_name, c.address, c.pay_terms, c.is_deleted, c.stamp
+        SELECT c.*
         FROM public.customer AS c
         WHERE (p_include_deleted OR NOT c.is_deleted)
-          AND (v_terms IS NULL OR c.pay_terms = v_terms)
-        ORDER BY c.cust_name, c.cust_no;
+          AND (v_payterm IS NULL OR c.payterm = v_payterm)
+        ORDER BY c.custname, c.custno;
         RETURN;
     END IF;
 
-    v_pattern := public.contains_pattern(v_trimmed);
-
     RETURN QUERY
-    SELECT c.cust_no, c.cust_name, c.address, c.pay_terms, c.is_deleted, c.stamp
+    SELECT c.*
     FROM public.customer AS c
-    WHERE c.search_text ILIKE v_pattern
+    WHERE public.customer_search_text(c.custno, c.custname, c.address, c.payterm)
+          ILIKE public.contains_pattern(v_trimmed)
       AND (p_include_deleted OR NOT c.is_deleted)
-      AND (v_terms IS NULL OR c.pay_terms = v_terms)
-    ORDER BY c.cust_name, c.cust_no;
+      AND (v_payterm IS NULL OR c.payterm = v_payterm)
+    ORDER BY c.custname, c.custno;
 END;
 $$;
 
