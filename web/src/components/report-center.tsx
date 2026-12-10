@@ -18,7 +18,7 @@ const reports: Report[] = [
   { key: "top-sales", name: "Top Sales", question: "Which individual sales transactions are the largest?", right: "view_top_sales", filters: "top", columns: ["Rank", "Transaction", "Sale date", "Customer", "Total"] },
 ];
 
-const input = "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100";
+const input = "h-10 w-full rounded-lg border border-white/15 bg-[#080c16] px-3 text-sm text-slate-100 outline-none focus:border-cyan-400 focus:ring-4 focus:ring-cyan-400/20";
 const money = (n: unknown) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(n) || 0);
 const date = (s: unknown) => (s ? new Date(`${String(s).slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—");
 
@@ -130,14 +130,14 @@ export function ReportCenter({ role, grantedRights = [] }: { role: Role; granted
 
   return (
     <main className="mx-auto max-w-[1500px] space-y-6 p-5 md:p-8">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5">
         <div>
-          <p className="text-xs font-semibold text-sky-700">Insights / Reporting</p>
-          <h1 className="mt-2 text-3xl font-bold text-slate-950">{auditView ? "Audit log" : "Reports"}</h1>
-          <p className="mt-1 text-sm text-slate-500">{auditView ? "Review recorded account and business changes." : "Run live business reports and print or save the results as PDF."}</p>
+          <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-cyan-400">Insights / Reporting</p>
+          <h1 className="mt-2 text-3xl font-bold text-white">{auditView ? "Audit log" : "Reports"}</h1>
+          <p className="mt-1 text-sm text-slate-400">{auditView ? "Review recorded account and business changes." : "Run live business reports and print or save the results as PDF."}</p>
         </div>
         {role === "Superadmin" && (
-          <button className="h-10 rounded-lg border px-4 text-sm font-semibold" onClick={() => { setAuditView(!auditView); setError(""); }}>
+          <button className="h-10 rounded-lg border border-white/15 bg-white/[0.05] px-4 text-sm font-semibold text-slate-100 transition hover:border-cyan-400/40 hover:bg-white/[0.1]" onClick={() => { setAuditView(!auditView); setError(""); }}>
             {auditView ? "Back to reports" : "View audit log"}
           </button>
         )}
@@ -217,18 +217,21 @@ export function ReportCenter({ role, grantedRights = [] }: { role: Role; granted
             </header>
 
             {selected === "top-customers" && hasRun && allowed && summary && (
-              <div className="grid gap-3 border-b border-slate-100 bg-slate-50/50 px-5 py-4 sm:grid-cols-3">
-                <div className="rounded-lg border border-slate-200/80 bg-white px-4 py-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Ranked customers</p>
-                  <p className="mt-1 text-xl font-bold text-slate-900">{summary.customerCount}</p>
+              <div className="grid gap-3 border-b border-white/10 bg-white/[0.02] px-5 py-4 sm:grid-cols-3">
+                <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[#0b1120] px-4 py-3.5">
+                  <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400 to-sky-500" />
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Ranked customers</p>
+                  <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-white">{summary.customerCount}</p>
                 </div>
-                <div className="rounded-lg border border-slate-200/80 bg-white px-4 py-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Combined sales</p>
-                  <p className="mt-1 text-xl font-bold text-slate-900">{money(summary.totalSales)}</p>
+                <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[#0b1120] px-4 py-3.5">
+                  <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-400 to-teal-500" />
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Combined sales</p>
+                  <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-emerald-300">{money(summary.totalSales)}</p>
                 </div>
-                <div className="rounded-lg border border-slate-200/80 bg-white px-4 py-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Transactions</p>
-                  <p className="mt-1 text-xl font-bold text-slate-900">{summary.totalTransactions}</p>
+                <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[#0b1120] px-4 py-3.5">
+                  <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-400 to-violet-500" />
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Transactions</p>
+                  <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-white">{summary.totalTransactions}</p>
                 </div>
               </div>
             )}
@@ -286,7 +289,11 @@ export function ReportCenter({ role, grantedRights = [] }: { role: Role; granted
                       <tr key={rowKey} className="border-t">
                         <td className="px-4 py-3">{r.time}</td>
                         <td className="px-4 py-3">{r.user}</td>
-                        <td className="px-4 py-3">{r.action}</td>
+                        <td className="px-4 py-3">
+                          <span className={`inline-flex rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase ${r.action === "DELETE" ? "bg-rose-500/15 text-rose-300" : r.action === "ADD" ? "bg-emerald-500/15 text-emerald-300" : "bg-cyan-500/15 text-cyan-300"}`}>
+                            {r.action}
+                          </span>
+                        </td>
                         <td className="px-4 py-3">{r.entity}</td>
                         <td className="px-4 py-3">{r.id}</td>
                         <td className="max-w-md px-4 py-3">
