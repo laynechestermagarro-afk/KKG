@@ -7,11 +7,34 @@ const isSupabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 );
 
+const GOOGLE_DISABLED_MESSAGE =
+  "Google sign-in is not enabled in Supabase yet. Ask your administrator to enable the Google provider in Supabase Auth.";
+
 type GoogleAuthButtonProps = {
   mode: "login" | "register";
   disabled?: boolean;
   onError: (message: string) => void;
 };
+
+/**
+ * Asks Supabase Auth whether the Google provider is turned on.
+ * signInWithOAuth redirects straight to Supabase without checking, so a
+ * disabled provider would otherwise leave the user on a raw JSON error page.
+ * Returns null when the settings can't be read, so sign-in is still attempted.
+ */
+async function isGoogleProviderEnabled(): Promise<boolean | null> {
+  try {
+    const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "" },
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const settings = (await response.json()) as { external?: { google?: boolean } };
+    return typeof settings.external?.google === "boolean" ? settings.external.google : null;
+  } catch {
+    return null;
+  }
+}
 
 export function GoogleAuthButton({ mode, disabled = false, onError }: GoogleAuthButtonProps) {
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -25,6 +48,12 @@ export function GoogleAuthButton({ mode, disabled = false, onError }: GoogleAuth
 
     setIsRedirecting(true);
     try {
+      if ((await isGoogleProviderEnabled()) === false) {
+        onError(GOOGLE_DISABLED_MESSAGE);
+        setIsRedirecting(false);
+        return;
+      }
+
       const supabase = createClient();
       const callbackUrl = new URL("/auth/callback", window.location.origin);
       callbackUrl.searchParams.set("next", "/");
@@ -43,7 +72,7 @@ export function GoogleAuthButton({ mode, disabled = false, onError }: GoogleAuth
 
       if (error) {
         const message = /provider is not enabled|unsupported provider/i.test(error.message)
-          ? "Google sign-in is not enabled in Supabase yet. Ask your administrator to enable the Google provider in Supabase Auth."
+          ? GOOGLE_DISABLED_MESSAGE
           : error.message;
         onError(message);
         setIsRedirecting(false);
