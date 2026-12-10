@@ -1022,15 +1022,15 @@ export function HROrganizationScreens({
         )}
       </section>
 
-      {loadError && <div role="alert" className="rounded-[10px] border border-rose-200 bg-rose-50 px-4 py-3 text-[12px] text-rose-800">{loadError}</div>}
+      {loadError && <div role="alert" className="rounded-[12px] border border-rose-400/30 bg-rose-500/12 px-4 py-3 text-[12px] text-rose-200">{loadError}</div>}
       {notice && (
-        <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-[10px] border border-emerald-100 bg-emerald-50 px-4 py-3 text-[12px] text-emerald-800">
+        <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-[12px] border border-emerald-400/30 bg-emerald-500/12 px-4 py-3 text-[12px] text-emerald-200">
           <span>{notice}</span>
-          <button type="button" aria-label="Dismiss update" onClick={() => setNotice("")} className="flex h-7 w-7 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-100">×</button>
+          <button type="button" aria-label="Dismiss update" onClick={() => setNotice("")} className="flex h-7 w-7 items-center justify-center rounded-full text-emerald-200 hover:bg-emerald-500/20">×</button>
         </div>
       )}
 
-      <div role="tablist" aria-label="Human Resources sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
+      <div role="tablist" aria-label="Human Resources sections" className="flex gap-1 overflow-x-auto border-b border-white/10">
         {tabNames.map((tab, index) => (
           <button
             key={tab}
@@ -1043,7 +1043,7 @@ export function HROrganizationScreens({
             tabIndex={activeTab === tab ? 0 : -1}
             onClick={() => changeTab(tab)}
             onKeyDown={(event) => handleTabKeyDown(event, index)}
-            className={`shrink-0 border-b-2 px-4 py-3.5 text-[13px] font-semibold transition ${activeTab === tab ? "border-[#2563eb] text-[#1d4ed8]" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+            className={`shrink-0 border-b-2 px-4 py-3.5 text-[13px] font-semibold transition ${activeTab === tab ? "border-cyan-400 text-cyan-300" : "border-transparent text-slate-400 hover:text-slate-100"}`}
           >
             {tab}
           </button>
@@ -1052,17 +1052,17 @@ export function HROrganizationScreens({
 
       <div id="hr-panel" role="tabpanel" aria-labelledby={`hr-tab-${activeTab}`} tabIndex={0} className="space-y-5 outline-none">
         {loadingDirectory && !employees.length && !departments.length && !jobs.length ? (
-          <div role="status" className="rounded-2xl border border-[#e7eaf0] bg-white px-6 py-12 text-center text-[13px] text-slate-500">Loading Human Resources directory…</div>
+          <div role="status" className="rounded-2xl border border-white/10 bg-[#0d1322] px-6 py-12 text-center text-[13px] text-slate-400">Loading Human Resources directory…</div>
         ) : activeTab === "Employees" ? selectedEmployee ? (
           <>
-            <section className="overflow-hidden rounded-2xl border border-[#e7eaf0] bg-white shadow-[0_8px_24px_rgba(15,23,42,.04)]">
-              <header className="flex flex-col gap-4 border-b border-slate-100 px-5 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#0d1322] shadow-[0_14px_36px_rgba(2,6,23,0.45)]">
+              <header className="flex flex-col gap-4 border-b border-white/10 px-5 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div className="flex min-w-0 items-center gap-4">
-                  <span aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-100 text-[18px] font-bold text-[#1d4ed8] ring-1 ring-blue-100">{employeeInitials(selectedEmployee.name)}</span>
+                  <span aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500/20 to-indigo-500/25 font-mono text-[18px] font-bold text-cyan-300 ring-1 ring-cyan-400/30">{employeeInitials(selectedEmployee.name)}</span>
                   <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#0f766e]">Employment record</p>
-                    <h2 className="mt-1 truncate text-[21px] font-bold tracking-tight text-slate-900 sm:text-[23px]">{selectedEmployee.name}</h2>
-                    <p className="mt-1 text-[12px] text-slate-500">{selectedEmployee.code}</p>
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-[.16em] text-cyan-400">Employment record</p>
+                    <h2 className="mt-1 truncate text-[21px] font-bold tracking-tight text-white sm:text-[23px]">{selectedEmployee.name}</h2>
+                    <p className="mt-1 font-mono text-[12px] text-slate-400">{selectedEmployee.code}</p>
                     <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${selectedEmployee.separationDate ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
                       {selectedEmployee.separationDate ? "Separated" : "Current employee"}
                     </span>
