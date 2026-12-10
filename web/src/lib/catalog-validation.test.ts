@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateCustomer, validatePrice, validateProduct } from "./catalog-validation";
+import { PAYMENT_TERMS, PRODUCT_UNITS, validateCustomer, validatePrice, validateProduct } from "./catalog-validation";
 
 describe("catalog input validation", () => {
   it("trims valid customer fields and rejects invalid terms", () => {
@@ -9,9 +9,25 @@ describe("catalog input validation", () => {
     expect(validateCustomer({ cust_no: "C-9", cust_name: "Acme", address: "1 Main St", pay_terms: "Net 999" })).toHaveProperty("error");
   });
 
+  it("supports all configured payment terms and enforces customer field bounds and control-char checks", () => {
+    for (const term of PAYMENT_TERMS) {
+      expect(validateCustomer({ cust_no: "C-10", cust_name: "Hope Client", address: "100 Main St\nSuite 2", pay_terms: term })).toHaveProperty("data");
+    }
+    expect(validateCustomer({ cust_no: "   ", cust_name: "Acme", address: "1 Main St", pay_terms: "COD" })).toHaveProperty("error");
+    expect(validateCustomer({ cust_no: "C".repeat(21), cust_name: "Acme", address: "1 Main St", pay_terms: "COD" })).toHaveProperty("error");
+    expect(validateCustomer({ cust_no: "C-1", cust_name: "   ", address: "1 Main St", pay_terms: "COD" })).toHaveProperty("error");
+    expect(validateCustomer({ cust_no: "C-1", cust_name: "A".repeat(101), address: "1 Main St", pay_terms: "COD" })).toHaveProperty("error");
+    expect(validateCustomer({ cust_no: "C-1", cust_name: "Acme", address: "A".repeat(201), pay_terms: "COD" })).toHaveProperty("error");
+    expect(validateCustomer({ cust_no: "C-1", cust_name: "Bad\u001fName", address: "1 Main St", pay_terms: "COD" })).toHaveProperty("error");
+    expect(validateCustomer({ cust_no: "C-1", cust_name: "Acme", address: "Bad\u001fAddress", pay_terms: "COD" })).toHaveProperty("error");
+  });
+
   it("accepts only supported units and bounded product fields", () => {
-    expect(validateProduct({ prod_code: "P-1", description: "Widget", unit: "pcs" })).toHaveProperty("data");
+    for (const unit of PRODUCT_UNITS) {
+      expect(validateProduct({ prod_code: "P-1", description: "Widget", unit })).toHaveProperty("data");
+    }
     expect(validateProduct({ prod_code: "P-1", description: "Widget", unit: "carton" })).toHaveProperty("error");
+    expect(validateProduct({ prod_code: "P-1", description: "Bad\u001fWidget", unit: "pcs" })).toHaveProperty("error");
   });
 
   it("requires a real date and positive currency precision", () => {
