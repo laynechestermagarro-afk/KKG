@@ -35,13 +35,13 @@ This app supports **Sign in / Sign up with Google** and **email confirmation** (
 Because Google OAuth pre-verifies emails in Supabase, Supabase does not send a confirmation email automatically after a Google sign-up. This app sends a confirmation email automatically from `/auth/callback` for new pending Google sign-ups when **either** Gmail/SMTP **or** Resend is configured in Vercel Environment Variables:
 
 ### Option A: Gmail SMTP (via Google App Password)
-- `GMAIL_USER` = your Gmail address (e.g., `hopetechnologies@gmail.com`)
+- `GMAIL_USER` = your Gmail address (e.g., `kkg.erp@gmail.com`)
 - `GMAIL_APP_PASSWORD` = 16-character Google App Password (requires 2-Step Verification on the Google account)
-- `CONFIRMATION_EMAIL_FROM` *(optional)* = `Hope Technologies ERP <hopetechnologies@gmail.com>`
+- `CONFIRMATION_EMAIL_FROM` *(optional)* = `KKG ERP <kkg.erp@gmail.com>`
 
 ### Option B: Resend API
 - `RESEND_API_KEY` = your Resend API key
-- `CONFIRMATION_EMAIL_FROM` = verified sender address (e.g., `Hope Technologies ERP <no-reply@yourdomain.com>`)
+- `CONFIRMATION_EMAIL_FROM` = verified sender address (e.g., `KKG ERP <no-reply@yourdomain.com>`)
 
 ## 4. Account Approval Flow
 

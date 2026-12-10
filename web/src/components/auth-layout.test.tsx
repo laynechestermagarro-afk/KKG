@@ -45,8 +45,9 @@ describe("AuthFrame, AuthField, and PasswordToggle", () => {
 
     const main = host.querySelector("main");
     expect(main?.getAttribute("data-erp-theme")).toBe("auth");
-    expect(host.textContent).toContain("Hope Technologies ERP");
+    expect(host.textContent).toContain("KKG");
     expect(host.textContent).toContain("Command Center");
+    expect(host.querySelector('img[alt="KKG logo"]')).not.toBeNull();
 
     const input = host.querySelector<HTMLInputElement>("input#password");
     expect(input?.getAttribute("aria-describedby")).toBe("password-hint");

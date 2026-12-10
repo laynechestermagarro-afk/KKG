@@ -89,8 +89,8 @@ export default function RegisterPage() {
   return (
     <AuthFrame
       eyebrow={registeredEmail ? "Confirm your email" : "Request workspace access"}
-      title={registeredEmail ? "Check your inbox" : "Create your account"}
-      description={registeredEmail ? "Confirm your email address so your Hope, Inc. access request can be reviewed." : "Set up your profile to request access to the Hope, Inc. workspace."}
+      title={registeredEmail ? "Check your inbox" : "Create your KKG account"}
+      description={registeredEmail ? "Confirm your email address so your KKG access request can be reviewed." : "Set up your profile to request access to the KKG workspace."}
       footer={<p className="text-center text-[12px] text-slate-400">Already have an account? <Link href="/login" className="font-bold text-cyan-400 hover:text-cyan-300">Sign in</Link></p>}
     >
       {registeredEmail ? (

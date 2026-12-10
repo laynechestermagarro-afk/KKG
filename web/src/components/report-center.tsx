@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { KkgLogoMark } from "@/components/kkg-logo";
 
 type Role = "Superadmin" | "Admin" | "User";
 type ReportKey = "top-customers" | "product-master" | "top-products" | "active-employees" | "all-employees" | "job-history" | "top-sales";
@@ -203,12 +204,15 @@ export function ReportCenter({ role, grantedRights = [] }: { role: Role; granted
 
           <section className="report-print-area overflow-hidden rounded-xl border bg-white">
             <header className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-sky-700">HOPE, Inc. · Report</p>
-                <h2 className="mt-0.5 text-lg font-bold text-slate-900">{report.name}</h2>
-                <p className="text-xs text-slate-500">
-                  {report.filters === "top" ? `${from} through ${to} · Top ${topN}` : report.filters === "employee" ? employee : "Current records"}
-                </p>
+              <div className="flex items-center gap-3.5">
+                <KkgLogoMark size="sm" />
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-sky-700">KKG · Report</p>
+                  <h2 className="mt-0.5 text-lg font-bold text-slate-900">{report.name}</h2>
+                  <p className="text-xs text-slate-500">
+                    {report.filters === "top" ? `${from} through ${to} · Top ${topN}` : report.filters === "employee" ? employee : "Current records"}
+                  </p>
+                </div>
               </div>
               <div className="flex gap-2 print:hidden">
                 <button disabled={!hasRun || !allowed} onClick={() => window.print()} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Print</button>
