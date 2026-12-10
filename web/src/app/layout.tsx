@@ -13,8 +13,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Hope Technologies ERP",
-  description: "Hope Technologies business platform",
+  title: "KKG ERP",
+  description: "KKG enterprise business platform",
+  icons: {
+    icon: [
+      { url: "/kkg-logo.png", type: "image/png" },
+      { url: "/kkg-logo.svg", type: "image/svg+xml" },
+    ],
+    apple: "/kkg-logo.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

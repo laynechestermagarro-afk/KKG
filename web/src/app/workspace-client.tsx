@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { HROrganizationScreens } from "@/components/hr-organization-screens";
+import { KkgLogo, KkgLogoMark } from "@/components/kkg-logo";
 import { calculateSaleTotal, getPriceEntryAsOf } from "@/lib/sales-pricing";
 import { calculateBalance, calculateDueDate, getBalanceStatus } from "@/lib/payment-balances";
 import { ReportCenter } from "@/components/report-center";
@@ -866,13 +867,11 @@ export default function WorkspaceClient({
           <div aria-hidden="true" className="pointer-events-none absolute bottom-[-5rem] left-[32%] h-52 w-52 rounded-full bg-cyan-400/15 blur-3xl" />
           <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-4">
-              <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-[15px] bg-gradient-to-br from-[#38bdf8] via-[#2563eb] to-[#0f766e] text-[24px] font-black text-white shadow-[0_10px_28px_rgba(37,99,235,0.38)] ring-1 ring-white/20 sm:inline-flex">
-                H
-              </span>
+              <KkgLogoMark size="lg" className="hidden sm:inline-flex" />
               <div>
                 <div className="inline-flex items-center gap-2 rounded-full border border-sky-400/25 bg-sky-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-                  Hope Technologies ERP · Live Workspace
+                  KKG ERP · Live Workspace
                 </div>
                 <h1 className="mt-2.5 text-[26px] font-bold tracking-tight text-white md:text-[30px]">
                   Welcome back, {currentUser.name || "User"}
@@ -2098,8 +2097,8 @@ export default function WorkspaceClient({
     if (activeModule === "User Management") return <UserManagementScreen role={role}/>;
 
     const settingsRows = [
-      ["Organization", "Hope, Inc.", "Active"],
-      ["Platform", "Hope Technologies ERP", "Active"],
+      ["Organization", "KKG", "Active"],
+      ["Platform", "KKG ERP", "Active"],
       ["Currency", "USD ($)", "Configured"],
       ["Authentication", "Email Confirmation + Google OAuth", "Enabled"],
       ["Audit Logging", "Automatic database change tracking", "Enabled"],
@@ -2111,19 +2110,13 @@ export default function WorkspaceClient({
           <div>
             <p className="text-[9px] font-bold uppercase tracking-[.16em] text-sky-700">Workspace Configuration</p>
             <h1 className="mt-1 text-[24px] font-bold tracking-tight text-slate-900">System Settings</h1>
-            <p className="mt-1 text-[12px] text-slate-500">Organization profile, authentication, and operational defaults for Hope, Inc.</p>
+            <p className="mt-1 text-[12px] text-slate-500">Organization profile, authentication, and operational defaults for KKG.</p>
           </div>
         </section>
 
         <section className="overflow-hidden rounded-[16px] border border-slate-200 bg-white">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-5">
-            <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-gradient-to-br from-[#38bdf8] via-[#2563eb] to-[#0f766e] text-[18px] font-black text-white shadow-[0_8px_20px_rgba(37,99,235,0.24)]">H</span>
-              <div>
-                <div className="text-[15px] font-bold text-slate-900 leading-tight">Hope, Inc. ERP</div>
-                <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-sky-700">Business system</div>
-              </div>
-            </div>
+            <KkgLogo size="md" subtitle="Enterprise Platform" />
             <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               System Operational
@@ -2185,12 +2178,8 @@ export default function WorkspaceClient({
   return (
     <main data-erp-theme="workspace" className="min-h-screen bg-[#060911] font-sans text-[#f1f5f9]">
       <aside className={`erp-command-grid fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col bg-[#070b14] text-slate-300 transition-transform lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
-        <div className="flex h-[78px] items-center gap-3 border-b border-white/[0.08] px-5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-[#22d3ee] via-[#4f46e5] to-[#0f766e] text-[17px] font-black text-white shadow-[0_8px_24px_rgba(34,211,238,0.28)] ring-1 ring-white/20">H</span>
-          <div className="min-w-0">
-            <div className="truncate text-[14px] font-bold leading-tight text-white">Hope, Inc. ERP</div>
-            <div className="mt-1 font-mono text-[9px] font-semibold uppercase tracking-[0.2em] text-cyan-300/80">Command Center</div>
-          </div>
+        <div className="flex h-[78px] items-center border-b border-white/[0.08] px-5">
+          <KkgLogo size="md" subtitle="Command Center" />
         </div>
         <nav className="flex-1 space-y-5 overflow-y-auto px-3.5 py-5" aria-label="Workspace navigation">
           {navGroups.map((group) => {
@@ -2235,7 +2224,7 @@ export default function WorkspaceClient({
               </span>
               <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">{role}</span>
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-400">Hope Technologies ERP</p>
+            <p className="mt-1.5 text-[11px] text-slate-400">KKG ERP</p>
           </div>
         </div>
       </aside>

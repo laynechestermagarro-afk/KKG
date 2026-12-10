@@ -11,7 +11,7 @@ const isSupabaseConfigured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && pro
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<AuthFrame variant="landing" eyebrow="Hope Technology Workspace" heroTitle={["Bring your business", "into focus."]} title="Sign in to your workspace" description="One secure workspace for the people, operations, and decisions that move your business forward."><p role="status" className="text-center text-[12px] text-slate-500">Loading sign-in form...</p></AuthFrame>}>
+    <Suspense fallback={<AuthFrame variant="landing" eyebrow="KKG Workspace" heroTitle={["Bring your business", "into focus."]} title="Sign in to KKG" description="One secure workspace for the people, operations, and decisions that move your business forward."><p role="status" className="text-center text-[12px] text-slate-500">Loading sign-in form...</p></AuthFrame>}>
       <LoginForm/>
     </Suspense>
   );
@@ -128,9 +128,9 @@ function LoginForm() {
   return (
     <AuthFrame
       eyebrow="Welcome back"
-      title="Sign in to your workspace"
-      description="Use your approved Hope, Inc. account to continue."
-      footer={<p className="text-center text-[12px] text-slate-400">New to Hope, Inc.? <Link href="/register" className="font-bold text-cyan-400 hover:text-cyan-300">Create an account</Link></p>}
+      title="Sign in to KKG"
+      description="Use your approved KKG account to continue."
+      footer={<p className="text-center text-[12px] text-slate-400">New to KKG? <Link href="/register" className="font-bold text-cyan-400 hover:text-cyan-300">Create an account</Link></p>}
     >
       <div className="space-y-4">
         {hasPendingRegistration && isSupabaseConfigured && <div role="status" aria-live="polite" className="rounded-[11px] border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-3 text-[11px] leading-5 text-emerald-200">{pendingBannerMessage}</div>}
@@ -180,7 +180,7 @@ function LoginForm() {
             <Link href="/forgot-password" className="text-[11px] font-semibold text-cyan-400 transition hover:text-cyan-300">Forgot password?</Link>
           </div>
           <button type="submit" disabled={isSubmitting} className="group flex h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#06b6d4] text-[13px] font-bold text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-400/30 disabled:cursor-wait disabled:opacity-70">{isSubmitting ? "Signing in..." : "Sign in"}{!isSubmitting && <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>}</button>
-          <p className="pt-1 text-center text-[10px] text-slate-500">Access is provided by your Hope, Inc. administrator.</p>
+          <p className="pt-1 text-center text-[10px] text-slate-500">Access is provided by your KKG administrator.</p>
         </form>
       </div>
     </AuthFrame>

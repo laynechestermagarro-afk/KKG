@@ -3,6 +3,7 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
+import { KkgLogo, KkgLogoMark } from "@/components/kkg-logo";
 
 const LoginHeroScene = dynamic(() => import("./login-hero-scene"), {
   ssr: false,
@@ -32,9 +33,8 @@ export function AuthFrame({ eyebrow, title, description, children, footer, varia
         <div className="login-aurora login-aurora-one" aria-hidden="true" />
         <div className="login-aurora login-aurora-two" aria-hidden="true" />
         <header className="login-nav">
-          <Link href="/login" className="login-brand" aria-label="Hope Technologies home">
-            <span className="login-brand-mark" aria-hidden="true">H</span>
-            <span><strong>Hope Technologies</strong><small>Technology workspace</small></span>
+          <Link href="/login" className="login-brand" aria-label="KKG home">
+            <KkgLogo size="sm" subtitle="Enterprise Platform" />
           </Link>
           <div className="login-nav-caption">Technology · Operations · Finance</div>
           <nav aria-label="Account navigation" className="login-nav-actions">
@@ -64,19 +64,19 @@ export function AuthFrame({ eyebrow, title, description, children, footer, varia
           <div className="login-form-intro">
             <div className="login-form-kicker">Secure workspace access</div>
             <h2 id="login-panel-title">Welcome back.</h2>
-            <p>Sign in with your approved Hope Technologies account to continue to your workspace.</p>
+            <p>Sign in with your approved KKG account to continue to your workspace.</p>
             <div className="login-form-security"><span aria-hidden="true">✓</span> Role-based access for your team</div>
           </div>
           <div className="login-panel">
             <div className="login-panel-heading">
-              <div><p>Account sign in</p><h2>Sign in to your workspace</h2></div>
-              <span aria-hidden="true" className="login-panel-mark">H</span>
+              <div><p>Account sign in</p><h2>Sign in to KKG</h2></div>
+              <KkgLogoMark size="sm" />
             </div>
             {children}
             {footer && <div className="login-panel-footer">{footer}</div>}
           </div>
         </section>
-        <footer className="login-site-footer"><span>HOPE TECHNOLOGIES</span><span>Technology workspace</span></footer>
+        <footer className="login-site-footer"><span>KKG</span><span>Enterprise workspace</span></footer>
       </main>
     );
   }
@@ -92,13 +92,7 @@ export function AuthFrame({ eyebrow, title, description, children, footer, varia
           <div aria-hidden="true" className="pointer-events-none absolute bottom-[-12rem] left-[-8rem] h-[30rem] w-[30rem] rounded-full bg-cyan-500/15 blur-3xl"/>
 
           <div className="relative flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-[13px] bg-gradient-to-br from-[#22d3ee] via-[#4f46e5] to-[#0f766e] text-[19px] font-black text-white shadow-[0_10px_28px_rgba(34,211,238,0.28)] ring-1 ring-white/20">H</span>
-              <span>
-                <span className="block text-[14px] font-bold tracking-tight text-white">Hope Technologies ERP</span>
-                <span className="mt-0.5 block text-[9px] font-semibold uppercase tracking-[.2em] text-cyan-300/80">Command Center</span>
-              </span>
-            </div>
+            <KkgLogo size="md" subtitle="Command Center" />
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 font-mono text-[9px] font-semibold uppercase tracking-[.14em] text-emerald-300">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
               Online
@@ -138,20 +132,14 @@ export function AuthFrame({ eyebrow, title, description, children, footer, varia
           </div>
 
           <div className="relative flex items-center justify-between border-t border-white/[0.08] pt-4 font-mono text-[10px] tracking-[.12em] text-slate-500">
-            <span>HOPE TECHNOLOGIES · SECURE PORTAL</span>
+            <span>KKG · SECURE PORTAL</span>
             <span>DARK COMMAND UI</span>
           </div>
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col items-center px-5 py-6 sm:px-10 sm:py-9 lg:px-12 lg:py-10 xl:px-16">
           <div className="flex w-full max-w-[430px] items-center justify-between gap-2.5 lg:hidden">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-gradient-to-br from-[#22d3ee] via-[#4f46e5] to-[#0f766e] text-[15px] font-black text-white shadow-[0_6px_16px_rgba(34,211,238,0.28)]">H</span>
-              <span>
-                <span className="block text-[12px] font-bold text-white">Hope Technologies ERP</span>
-                <span className="block text-[8px] font-semibold uppercase tracking-[.16em] text-cyan-300/80">Command Center</span>
-              </span>
-            </div>
+            <KkgLogo size="sm" subtitle="Command Center" />
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] font-semibold text-emerald-300">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               Live
@@ -169,7 +157,7 @@ export function AuthFrame({ eyebrow, title, description, children, footer, varia
           </div>
 
           <div className="w-full max-w-[430px] text-center font-mono text-[10px] text-slate-500">
-            Hope Technologies ERP <span className="mx-1.5 text-slate-700">·</span> Internal access portal
+            KKG ERP <span className="mx-1.5 text-slate-700">·</span> Internal access portal
           </div>
         </section>
       </section>
