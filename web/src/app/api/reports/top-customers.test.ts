@@ -59,8 +59,9 @@ describe("GET /api/reports/top-customers (S4-DEV-05)", () => {
   it("returns ranked top customers with summary totals for authorized users", async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: [
-        { code: "C-001", name: "Northstar Gaming Lounge", total: "2400.50", transactions: 3 },
-        { code: "C-002", name: "PixelPoint Studio", total: "1200.25", transactions: 2 },
+        // Rows as the live report_top_customers function returns them.
+        { sales_rank: 1, custno: "C-001", custname: "Northstar Gaming Lounge", total_amount: "2400.50", sales_count: 3 },
+        { sales_rank: 2, custno: "C-002", custname: "PixelPoint Studio", total_amount: "1200.25", sales_count: 2 },
       ],
       error: null,
     });
@@ -79,7 +80,7 @@ describe("GET /api/reports/top-customers (S4-DEV-05)", () => {
     expect(rpc).toHaveBeenCalledWith("report_top_customers", {
       p_from: "2026-10-01",
       p_to: "2026-10-31",
-      p_limit: 5,
+      p_top_n: 5,
     });
     const body = await res.json();
     expect(body.rows).toEqual([
