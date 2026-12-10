@@ -26,6 +26,7 @@ function LoginForm() {
   const [resendMessage, setResendMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const hasPendingRegistration = searchParams.get("registered") === "pending";
   const hasVerifiedEmail = searchParams.get("verified") === "1";
   const hasPasswordSet = searchParams.get("passwordSet") === "1";
@@ -161,10 +162,23 @@ function LoginForm() {
         <GoogleAuthButton mode="login" disabled={isSubmitting} onError={setError} />
         <AuthDivider label="or sign in with email" />
 
-        <form onSubmit={submit} className="space-y-4" aria-busy={isSubmitting}>
+        <form
+          onSubmit={submit}
+          onKeyUp={(event) => setCapsLockOn(event.getModifierState("CapsLock"))}
+          className="space-y-4"
+          aria-busy={isSubmitting}
+        >
           <AuthField name="email" label="Work email" type="email" autoComplete="email" placeholder="you@company.com"/>
           <AuthField name="password" label="Password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" minLength={6} trailing={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword((visible) => !visible)}/>}/>
-          <div className="-mt-1 flex justify-end"><Link href="/forgot-password" className="text-[11px] font-semibold text-cyan-400 transition hover:text-cyan-300">Forgot password?</Link></div>
+          <div className="-mt-1 flex items-center justify-between gap-2">
+            {capsLockOn ? (
+              <span role="status" className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold text-amber-300">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                Caps Lock is on
+              </span>
+            ) : <span />}
+            <Link href="/forgot-password" className="text-[11px] font-semibold text-cyan-400 transition hover:text-cyan-300">Forgot password?</Link>
+          </div>
           <button type="submit" disabled={isSubmitting} className="group flex h-12 w-full items-center justify-center gap-2 rounded-[11px] bg-[#06b6d4] text-[13px] font-bold text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-400/30 disabled:cursor-wait disabled:opacity-70">{isSubmitting ? "Signing in..." : "Sign in"}{!isSubmitting && <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>}</button>
           <p className="pt-1 text-center text-[10px] text-slate-500">Access is provided by your Hope, Inc. administrator.</p>
         </form>
