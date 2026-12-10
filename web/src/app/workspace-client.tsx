@@ -201,6 +201,7 @@ export default function WorkspaceClient({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
+  const [commandIndex, setCommandIndex] = useState(0);
   const [customerQuery, setCustomerQuery] = useState("");
   const [customerTab, setCustomerTab] = useState<"Active" | "Inactive" | "All">("Active");
   const [customerTermsFilter, setCustomerTermsFilter] = useState<string>("All");
@@ -2251,7 +2252,15 @@ export default function WorkspaceClient({
           <div className="flex items-center gap-2.5 sm:gap-3">
             <button
               type="button"
-              onClick={() => { setCommandQuery(""); setCommandOpen(true); }}
+              aria-label="Open command palette"
+              onClick={() => { setCommandQuery(""); setCommandIndex(0); setCommandOpen(true); }}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-slate-300 transition hover:border-cyan-400/40 hover:bg-white/[0.08] md:hidden"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setCommandQuery(""); setCommandIndex(0); setCommandOpen(true); }}
               className="hidden h-10 items-center gap-3 rounded-[10px] border border-white/15 bg-white/[0.04] px-3.5 text-[12px] text-slate-400 transition hover:border-cyan-400/40 hover:bg-white/[0.07] hover:text-slate-200 md:inline-flex"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
@@ -2316,13 +2325,24 @@ export default function WorkspaceClient({
                 autoFocus
                 aria-label="Search modules and actions"
                 value={commandQuery}
-                onChange={(event) => setCommandQuery(event.target.value)}
+                onChange={(event) => { setCommandQuery(event.target.value); setCommandIndex(0); }}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && commandEntries[0]) {
+                  if (!commandEntries.length) return;
+                  if (event.key === "ArrowDown") {
                     event.preventDefault();
-                    commandEntries[0].run();
-                    setCommandOpen(false);
-                    setCommandQuery("");
+                    setCommandIndex((idx) => (idx + 1) % commandEntries.length);
+                  } else if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setCommandIndex((idx) => (idx - 1 + commandEntries.length) % commandEntries.length);
+                  } else if (event.key === "Enter") {
+                    event.preventDefault();
+                    const chosen = commandEntries[Math.min(commandIndex, commandEntries.length - 1)];
+                    if (chosen) {
+                      chosen.run();
+                      setCommandOpen(false);
+                      setCommandQuery("");
+                      setCommandIndex(0);
+                    }
                   }
                 }}
                 placeholder="Jump to module or run action…"
@@ -2330,7 +2350,7 @@ export default function WorkspaceClient({
               />
               <button
                 type="button"
-                onClick={() => { setCommandOpen(false); setCommandQuery(""); }}
+                onClick={() => { setCommandOpen(false); setCommandQuery(""); setCommandIndex(0); }}
                 className="rounded border border-white/15 px-2 py-1 font-mono text-[10px] text-slate-400 hover:text-white"
               >
                 ESC
@@ -2339,31 +2359,40 @@ export default function WorkspaceClient({
             <div className="max-h-[340px] overflow-y-auto p-2">
               {commandEntries.length > 0 ? (
                 <div className="space-y-1">
-                  {commandEntries.map((entry) => (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      onClick={() => {
-                        entry.run();
-                        setCommandOpen(false);
-                        setCommandQuery("");
-                      }}
-                      className="flex w-full items-center gap-3 rounded-[10px] px-3 py-2.5 text-left transition hover:bg-cyan-500/12"
-                    >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-white/[0.06] text-cyan-300">
-                        <Icon name={entry.icon} size={15} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[13px] font-semibold text-white">{entry.label}</span>
-                        <span className="block truncate text-[11px] text-slate-400">{entry.hint}</span>
-                      </span>
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{entry.group}</span>
-                    </button>
-                  ))}
+                  {commandEntries.map((entry, idx) => {
+                    const isSelected = idx === Math.min(commandIndex, commandEntries.length - 1);
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onMouseEnter={() => setCommandIndex(idx)}
+                        onClick={() => {
+                          entry.run();
+                          setCommandOpen(false);
+                          setCommandQuery("");
+                          setCommandIndex(0);
+                        }}
+                        className={`flex w-full items-center gap-3 rounded-[10px] px-3 py-2.5 text-left transition ${isSelected ? "bg-cyan-500/18 ring-1 ring-cyan-400/35" : "hover:bg-cyan-500/10"}`}
+                      >
+                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] ${isSelected ? "bg-cyan-500/20 text-cyan-200" : "bg-white/[0.06] text-cyan-300"}`}>
+                          <Icon name={entry.icon} size={15} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] font-semibold text-white">{entry.label}</span>
+                          <span className="block truncate text-[11px] text-slate-400">{entry.hint}</span>
+                        </span>
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{entry.group}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="px-4 py-8 text-center text-[12px] text-slate-400">No matching modules or commands.</p>
               )}
+            </div>
+            <div className="flex items-center justify-between border-t border-white/10 bg-white/[0.02] px-4 py-2 font-mono text-[10px] text-slate-500">
+              <span>↑↓ Navigate · Enter Select</span>
+              <span>ESC Close</span>
             </div>
           </section>
         </div>
