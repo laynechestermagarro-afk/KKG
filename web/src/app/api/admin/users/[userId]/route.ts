@@ -31,7 +31,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ userI
   if (changes.status === "Active" && target.status === "Pending") changes.status_stamp = "APPROVED";
   const { error } = await auth.admin.from("app_user").update(changes).eq("id", userId);
   if (error) return NextResponse.json({ error: error.message.includes("last active superadmin") ? error.message : "Could not update account." }, { status: error.code === "23514" ? 409 : 500 });
-  try { await writeAudit(auth.admin, auth.user.id, "user.updated", "app_user", userId, { changes }); }
+  const before: Record<string, unknown> = target;
+  const oldValues = Object.fromEntries(Object.keys(changes).filter((key) => key in before).map((key) => [key, before[key]]));
+  try { await writeAudit(auth.admin, auth.user, "EDIT", "app_user", userId, changes, oldValues); }
   catch { return NextResponse.json({ error: "Account updated, but audit logging failed. Contact support." }, { status: 500 }); }
   return NextResponse.json({ ok: true });
 }
