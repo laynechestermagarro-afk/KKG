@@ -1062,8 +1062,43 @@ button {
 }
 
 ::selection {
-  background: #dbeafe;
-  color: #2f3159;
+  background: rgba(34, 211, 238, 0.28);
+  color: #f8fafc;
+}
+
+/* Custom sleek obsidian scrollbars for Dark Mode Command Center */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.26) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.28);
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.48);
+  background-clip: content-box;
+}
+
+[data-erp-theme="workspace"] article {
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+[data-erp-theme="workspace"] article:hover {
+  border-color: rgba(56, 189, 248, 0.24) !important;
 }
 
 h1,
