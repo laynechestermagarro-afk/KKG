@@ -2,11 +2,38 @@ import { NextResponse } from "next/server";
 import { hasAnyRight, requireAppUser, writeAudit } from "@/lib/auth/require-app-user";
 import { validateCustomer } from "@/lib/catalog-validation";
 
+const CUSTOMER_READ_RIGHTS = ["add_customer", "edit_customer", "delete_customer"];
+const SALES_READ_RIGHTS = ["add_sale", "edit_sale", "view_sale_detail", "add_sale_detail", "edit_sale_detail", "delete_sale_detail"];
+
+export async function GET(_request: Request, context: { params: Promise<{ customerCode: string }> }) {
+  const auth = await requireAppUser();
+  if ("response" in auth && auth.response) return auth.response;
+  const hasCustomerRights = await hasAnyRight(auth, CUSTOMER_READ_RIGHTS);
+  const hasSalesRights = await hasAnyRight(auth, SALES_READ_RIGHTS);
+  if (!hasCustomerRights && !hasSalesRights) {
+    return NextResponse.json({ error: "You do not have customer access." }, { status: 403 });
+  }
+  const canSeeDeleted = auth.user.role !== "user" || await hasAnyRight(auth, ["edit_customer"]);
+  const { customerCode } = await context.params;
+  const { data, error } = await auth.admin
+    .from("customer")
+    .select("cust_no,cust_name,address,pay_terms,is_deleted,stamp,created_at,updated_at")
+    .eq("cust_no", customerCode)
+    .maybeSingle();
+  if (error || !data || (data.is_deleted && !canSeeDeleted)) {
+    return NextResponse.json({ error: "Customer not found." }, { status: 404 });
+  }
+  return NextResponse.json({ customer: data });
+}
+
 export async function PATCH(request: Request, context: { params: Promise<{ customerCode: string }> }) {
   const auth = await requireAppUser();
   if ("response" in auth && auth.response) return auth.response;
   const { customerCode } = await context.params;
   const body = await request.json().catch(() => null);
+  if (body?.action !== undefined && body.action !== "delete" && body.action !== "restore") {
+    return NextResponse.json({ error: "Unsupported customer action." }, { status: 400 });
+  }
   if (body?.action === "delete" || body?.action === "restore") {
     const right = body.action === "delete" ? "delete_customer" : "edit_customer";
     if (!await hasAnyRight(auth, [right])) return NextResponse.json({ error: `You do not have permission to ${body.action} customers.` }, { status: 403 });
@@ -89,4 +116,16 @@ export async function PATCH(request: Request, context: { params: Promise<{ custo
     return NextResponse.json({ error: "Customer updated, but audit logging failed. Contact support." }, { status: 500 });
   }
   return NextResponse.json({ customer: data });
+}
+
+export async function DELETE() {
+  const auth = await requireAppUser();
+  if ("response" in auth && auth.response) return auth.response;
+  if (!await hasAnyRight(auth, ["delete_customer"])) {
+    return NextResponse.json({ error: "You do not have permission to delete customers." }, { status: 403 });
+  }
+  return NextResponse.json(
+    { error: "Hard deleting customers is not permitted. Use soft delete via PATCH." },
+    { status: 405 },
+  );
 }
