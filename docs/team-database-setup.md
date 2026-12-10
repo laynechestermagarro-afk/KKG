@@ -4,9 +4,10 @@ This repository manages the KKG PostgreSQL schema using Supabase CLI migration
 files in `supabase/migrations`. The database is hosted by Supabase. Team
 members do not need Docker to link to that hosted project or apply migrations.
 
-> `supabase/migrations` rebuilds the live database (checked 2026-12-09). See
-> [live-database-review.md](live-database-review.md) for what is live and the
-> review findings.
+> `supabase/migrations` rebuilds the live database (checked 2026-12-09). Live
+> is behind by the migrations marked "pending" in the table below until they
+> are merged and pushed. See [live-database-review.md](live-database-review.md)
+> for what is live and the review findings.
 
 ## One-time project setup
 
@@ -85,10 +86,12 @@ password changes: each team member keeps the password they already set.
 
 - A new account created with Supabase Auth (sign-up, or **Authentication >
   Users > Add user** in the dashboard) gets an `app_user` row automatically.
-  New accounts are `user` and `Active` (the column defaults;
-  `20261209120000_app_user_role_management.sql` on `main` changed the role
-  default from `superadmin`). A User sees only the Dashboard until an Admin
-  or Superadmin grants rights.
+  New accounts are `user` and `Pending` (the column defaults, from
+  `20261209120000_app_user_role_management.sql` and
+  `20261209150000_app_user_new_signups_pending.sql`). A Pending account cannot
+  sign in or read any data until an Admin or Superadmin approves it in User
+  Management (S1-DEV-02, S1-DEV-06). After approval a User sees only the
+  Dashboard until they are granted rights.
 - The last Active superadmin cannot be blocked, deactivated, demoted or
   removed.
 - To add a team member later, create their account in **Authentication >
@@ -97,11 +100,14 @@ password changes: each team member keeps the password they already set.
 
 ## Migration history
 
-The live database records every file in `supabase/migrations` as applied, and
-`supabase/migrations` rebuilds the live database. This was checked on
-2026-12-09 by running all the migrations into a scratch schema and comparing
-it with live: 447 objects (tables, columns, constraints, indexes, triggers,
-views, policies, functions and the demo rows) with no differences.
+The live migration history lists every migration up to `20261209120000`.
+The migrations marked "pending" in the table below are not on live yet;
+`npx.cmd supabase db push` applies them once they are merged.
+
+All the migrations were last run, in order, into a scratch schema on
+2026-12-09 and compared with live: 507 objects (tables, columns, constraints,
+indexes, triggers, views, policies, functions and the demo rows). The only
+differences were the objects the pending migrations add or change.
 
 SQL run by hand in the Dashboard SQL Editor is not stored in the repository or
 in the migration history. Make every change as a new migration instead. If a
@@ -132,6 +138,16 @@ each file in its own transaction.
 | `20261209090000_app_user_signin_superadmins.sql` | S1-DBA-05 | `app_user` sign-in columns, sign-up trigger, superadmin seed, `has_right()`, read policies, `replace_user_rights()` |
 | `20261209100100_audit_log_superadmin_read.sql` | access | only active superadmins can read `audit_log` |
 | `20261209100200_report_audit_log_app_access.sql` | S4-DBA-04 | the web app (service role) can read and add `audit_log` rows and run `report_audit_log`; its search also matches the actor and record key |
+| `20261209120000_app_user_role_management.sql` | access | new accounts default to `user`; `admin_update_app_user(...)` for User Management |
+| `20261209130100_customer_active_views_indexes.sql` (pending) | S2-DBA-01 | `customer_active` / `product_active` grants, pay-term and inactive-customer indexes |
+| `20261209130200_customer_validation_constraints.sql` (pending) | S2-DBA-03 | trims names, addresses and descriptions; no leading or trailing spaces or control characters in customer and product text |
+| `20261209130300_customer_child_delete_checks.sql` (pending) | S2-DBA-04 | `sales_custno_fkey` restricts update and delete; delete checks raise `23503`; `customer_has_active_sales(...)` |
+| `20261209130500_customer_search_index_tuning.sql` (pending) | S2-DBA-06 | active-customer name and trigram indexes, `search_customers_filtered(...)` |
+| `20261209130800_customer_audit_helper.sql` (pending) | S2-DEV-02 | `audit_customer_event(...)` for the web app |
+| `20261209131200_customer_balance_view.sql` (pending) | S4-DEV-06 | `customer_balance` view (sales, paid and outstanding per customer) |
+| `20261209140000_sales_transaction_functions.sql` (pending) | S4-DBA-05 | `payment.method` / `reference`; `create_sale_with_details`, `mutate_sale_detail`, `record_sale_payment`, `set_sale_deleted` |
+| `20261209150000_app_user_new_signups_pending.sql` (pending) | S1-DEV-02 | new accounts start `Pending` |
+| `20261209160000_hope_tables_rls_by_rights.sql` (pending) | S1-TST-04 | HOPE table policies: approved accounts read, the table's add / edit / delete rights write; `trg_enforce_row_rights` tells an edit from a soft delete |
 
 S2-DBA-01 (active views), S2-DBA-03 (payterm and unit checks), S2-DBA-04 and
 S3-DBA-04 (child-record delete checks), S2-DBA-05 and S3-DBA-05 (demo data) and

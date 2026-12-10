@@ -54,18 +54,24 @@ Example: `select * from report_audit_log(p_table => 'customer', p_action => 'edi
 
 ### Access
 
-- RLS is on for every public table. Business tables have select / insert /
-  update policies for `authenticated` only (no delete policy); signed-out
-  visitors see nothing.
+- RLS is on for every public table; signed-out visitors see nothing. Live
+  business tables still have select / insert / update policies that let any
+  signed-in session read and change them (`USING true`; no delete policy).
+  `20261209160000_hope_tables_rls_by_rights.sql` (pending) replaces them:
+  only approved (Active, unblocked) accounts can read, and inserts and
+  updates need the table's add / edit / delete right; a trigger tells an
+  edit from a soft delete. The web app uses the service role and is not
+  affected.
 - `audit_log`: only active superadmins can read it
   (`20261209100100_audit_log_superadmin_read.sql`); nobody can change it (no
   write policies, plus append-only triggers).
 - `app_user` and the rights tables: signed-in users can read the role,
   module and rights lists, their own `app_user` row and their own rights;
   admins and superadmins can read all. Changes go through the server
-  (service role). All 5 team accounts are Active superadmins, and new
-  sign-in accounts get an Active superadmin `app_user` row (development
-  rule).
+  (service role). Live has 5 Active superadmins, 1 admin and 1 user. New
+  sign-in accounts get a `user` row (`20261209120000`); on live they start
+  `Active` until `20261209150000_app_user_new_signups_pending.sql` (pending)
+  makes them start `Pending`.
 
 ### Manual SQL applied to live
 
@@ -89,7 +95,7 @@ are on other branches until merged:
 
 | Warning | Count | Status |
 |---|---|---|
-| RLS policy always true | 20 | Intended for development (every signed-in user is superadmin). Replace with `has_right(...)` checks when per-user rights are in use. |
+| RLS policy always true | 20 | Fixed by `20261209160000_hope_tables_rls_by_rights.sql` (pending): policies use `has_right(...)` and approved accounts only. |
 | Signed-in users can execute SECURITY DEFINER function (`current_app_user_role()`, `has_right(text)`) | 2 | Intended: the `app_user` / `user_permission` read policies call them, and they only return the caller's own role or right. |
 | Function search path mutable (`audit_user`, `audit_stamp`, `trg_set_stamp`, `trg_block_hard_delete`, `trg_protect_audit_log`, `trg_check_children`) | 6 | Fixed (`20261208_final_review_fixes.sql`). |
 | `trg_audit_log()` (SECURITY DEFINER) executable by anon and signed-in users | 2 | Fixed (same file). |
@@ -132,7 +138,10 @@ tables), and "unused" indexes that were only just added.
 - `20261209090000_app_user_signin_superadmins.sql` adds the web app's sign-in
   columns to `app_user` and seeds the team superadmins. It was applied live on
   2026-12-09.
-- Live migration history now lists every file in `supabase/migrations/`.
+- Live migration history lists every migration up to `20261209120000`. The
+  later ones (marked "pending" in
+  [team-database-setup.md](team-database-setup.md)) are applied by
+  `npx.cmd supabase db push` once merged.
 - The web app (`web/`) still uses the archived names for its business
   screens (`cust_no`, `price_hist`, `sale`, `employee_code`), so only
   its sign-in and user-management parts match the live database.
@@ -141,11 +150,12 @@ tables), and "unused" indexes that were only just added.
 
 On 2026-12-09 every migration in `supabase/migrations/` was run, in order,
 into a scratch schema on the live project and compared with `public`:
-447 objects (columns, constraints, indexes, triggers, views, row level
-security, policies, functions and the demo rows) with **no differences**,
-ignoring whitespace in function bodies and the `stamp` text. The scratch
-schema was then dropped. The sign-in migration was tested the same way before
-it was applied.
+507 objects (columns, constraints, indexes, triggers, views, row level
+security, policies, functions and the demo rows), ignoring whitespace in
+function bodies and the `stamp` text. The only differences were the objects
+the pending migrations add or change. The scratch schema was then dropped.
+Each pending migration was also tested on live inside a transaction that was
+rolled back.
 
 Not compared: table privileges (a scratch schema does not get Supabase's
 default grants) and the `stamp` text on demo rows (it holds the load time).
@@ -157,13 +167,15 @@ npx.cmd supabase link --project-ref NEW_PROJECT_REF
 npx.cmd supabase db push
 ```
 
-Then create the team's sign-in accounts in **Authentication > Users**; each
-gets an Active superadmin `app_user` row.
+Then create the team's sign-in accounts in **Authentication > Users**. Each
+gets a Pending `user` row; make the team superadmins with
+`supabase/templates/bootstrap-team-superadmins.sql`.
 
 ## Backup
 
-`scripts/supabase-backup.ps1` (branch `feature/database-backup-live-schema`)
-backs up and restores the live database with `pg_dump` / `psql`. It needs the
-PostgreSQL 17 client tools and the database password, so it has not been run
-yet. Run `.\scripts\supabase-backup.ps1 -Action Backup` once and keep the
-output somewhere safe.
+`scripts/supabase-backup.ps1` (PowerShell) and
+`scripts/backup-restore-supabase.sh` (bash) back up and restore the live
+database. Both need the PostgreSQL 17 client tools and the database password,
+so no backup has been taken yet. Run
+`.\scripts\supabase-backup.ps1 -Action Backup` once and keep the output
+somewhere safe.
