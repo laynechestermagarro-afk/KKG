@@ -194,6 +194,7 @@ export default function WorkspaceClient({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [customerQuery, setCustomerQuery] = useState("");
   const [customerTab, setCustomerTab] = useState<"Active" | "Inactive" | "All">("Active");
+  const [customerTermsFilter, setCustomerTermsFilter] = useState<string>("All");
   const [customerModal, setCustomerModal] = useState<Customer | null>(null);
   const [customerDetails, setCustomerDetails] = useState<Customer | null>(null);
   const [customerNotice, setCustomerNotice] = useState("");
@@ -265,7 +266,10 @@ export default function WorkspaceClient({
       const response = await fetch(`/api/sales?q=${encodeURIComponent(salesQuery)}`, { cache: "no-store" });
       if (!response.ok) throw new Error(await apiError(response));
       const body = await response.json();
-      if (body.customers) setCustomers((body.customers as ApiCustomer[]).map(mapCustomer));
+      if (body.customers) {
+        const fetchedCustomers = (body.customers as ApiCustomer[]).map(mapCustomer);
+        setCustomers((current) => (current.length > 0 ? current : fetchedCustomers));
+      }
       const mapped = (body.sales ?? []).map((row: any): SaleRecord => ({
         code: row.sale_no, customerCode: row.cust_no, customerName: row.customer?.cust_name ?? row.cust_no,
         saleDate: row.sale_date, employeeName: row.employee?.full_name ?? row.employee_code,
@@ -285,9 +289,10 @@ export default function WorkspaceClient({
   const visibleCustomers = useMemo(() => customers.filter((customer) => {
     if (!canRight("edit_customer") && customer.status !== "Active") return false;
     if (customerTab !== "All" && canRight("edit_customer") && customer.status !== customerTab) return false;
+    if (customerTermsFilter !== "All" && customer.terms !== customerTermsFilter) return false;
     const haystack = `${customer.code} ${customer.name} ${customer.address} ${customer.terms}`.toLowerCase();
-    return haystack.includes(customerQuery.toLowerCase());
-  }), [customers, customerQuery, customerTab, canRight]);
+    return haystack.includes(customerQuery.trim().toLowerCase());
+  }), [customers, customerQuery, customerTab, customerTermsFilter, canRight]);
   const visibleProducts = useMemo(() => products.filter((product) => {
     if (!canRight("edit_product") && product.status !== "Active") return false;
     if (productTab !== "All" && canRight("edit_product") && product.status !== productTab) return false;
@@ -300,7 +305,9 @@ export default function WorkspaceClient({
     const timer = window.setTimeout(async () => {
       setCustomerLoadError("");
       try {
-        const response = await fetch(`/api/customers?q=${encodeURIComponent(customerQuery)}&status=All`, { cache: "no-store" });
+        const params = new URLSearchParams({ q: customerQuery, status: "All" });
+        if (customerTermsFilter !== "All") params.set("pay_terms", customerTermsFilter);
+        const response = await fetch(`/api/customers?${params.toString()}`, { cache: "no-store" });
         if (!response.ok) throw new Error(await apiError(response));
         const result = await response.json();
         if (live) setCustomers((result.customers as ApiCustomer[]).map(mapCustomer));
@@ -309,7 +316,7 @@ export default function WorkspaceClient({
       }
     }, 180);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [allowedModules, activeModule, customerQuery]);
+  }, [allowedModules, activeModule, customerQuery, customerTermsFilter]);
 
   useEffect(() => {
     if (!allowedModules.includes("Products") && !allowedModules.includes("Sales")) return;
@@ -508,8 +515,13 @@ export default function WorkspaceClient({
   async function saveCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (customerFormBusy) return;
-    const form = new FormData(event.currentTarget);
     const editingCustomer = customerModal;
+    const requiredRight = editingCustomer ? "edit_customer" : "add_customer";
+    if (!canRight(requiredRight)) {
+      setCustomerFormError(`You do not have permission to ${editingCustomer ? "edit" : "add"} customers.`);
+      return;
+    }
+    const form = new FormData(event.currentTarget);
     const payload = {
       cust_name: String(form.get("name") ?? "").trim(),
       address: String(form.get("address") ?? "").trim(),
@@ -537,7 +549,7 @@ export default function WorkspaceClient({
         : [record, ...current]);
       setCustomerModal(null);
       setIsAddingCustomer(false);
-      if (!editingCustomer) { setCustomerQuery(""); setCustomerTab("Active"); }
+      if (!editingCustomer) { setCustomerQuery(""); setCustomerTermsFilter("All"); setCustomerTab("Active"); }
       setCustomerNotice(`${record.name} was ${editingCustomer ? "updated" : "added"}.`);
     } finally {
       setCustomerFormBusy(false);
@@ -736,7 +748,7 @@ export default function WorkspaceClient({
           </article>
           <aside className="rounded-[13px] border border-[#e7eaf0] bg-white p-4 shadow-[0_3px_12px_rgba(15,23,42,.025)]">
             <div><h2 className="text-[12px] font-bold text-slate-800">Quick actions</h2><p className="mt-0.5 text-[9px] text-slate-400">Go straight to a workspace tool.</p></div>
-            <div className="mt-3 space-y-1.5">{([["users","Add customer","Customers"],["box","Add product","Products"],["cart","Create sale","Sales"],["chart","Generate report","Reports"]] as [string, string, ModuleName][]).filter(([,,mod]) => allowedModules.includes(mod)).map(([icon,label,module]) => <button key={label} onClick={() => selectModule(module)} className="group flex h-10 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[10px] font-semibold text-slate-600 transition hover:bg-blue-50/70 hover:text-[#1d4ed8]"><span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-slate-50 text-slate-500 transition group-hover:bg-white group-hover:text-[#2563eb]"><Icon name={icon} size={14}/></span><span className="flex-1">{label}</span><span aria-hidden="true" className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-500">→</span></button>)}</div>
+            <div className="mt-3 space-y-1.5">{([["users","Add customer","Customers","add_customer"],["box","Add product","Products","add_product"],["cart","Create sale","Sales","add_sale"],["chart","Generate report","Reports",null]] as [string, string, ModuleName, string | null][]).filter(([,,module,right]) => allowedModules.includes(module) && (!right || canRight(right))).map(([icon,label,module]) => <button key={label} onClick={() => selectModule(module)} className="group flex h-10 w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[10px] font-semibold text-slate-600 transition hover:bg-blue-50/70 hover:text-[#1d4ed8]"><span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-slate-50 text-slate-500 transition group-hover:bg-white group-hover:text-[#2563eb]"><Icon name={icon} size={14}/></span><span className="flex-1">{label}</span><span aria-hidden="true" className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-500">→</span></button>)}</div>
           </aside>
         </section>
       </div>
@@ -753,8 +765,8 @@ export default function WorkspaceClient({
       Inactive: inactiveCount,
       All: customers.length,
     };
-    const summaryCards = role === "User"
-      ? [{ label: "Available customers", value: activeCount, detail: "Active records visible to your role" }]
+    const summaryCards = !canFilterCustomers
+      ? [{ label: "Available customers", value: activeCount, detail: "Active records visible to your account" }]
       : [
           { label: "Total customers", value: customers.length, detail: "All customer records" },
           { label: "Active", value: activeCount, detail: "Available for new transactions" },
@@ -804,11 +816,21 @@ export default function WorkspaceClient({
               <h2 className="text-[13px] font-bold text-slate-800">Customer directory</h2>
               <p className="mt-1 text-[10px] text-slate-400">Search records by customer name, number, address, or payment terms.</p>
             </div>
-            <label className="relative block w-full lg:max-w-[320px]">
-              <span className="sr-only">Search customers</span>
-              <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-              <input aria-label="Search customers" value={customerQuery} onChange={(event) => setCustomerQuery(event.target.value)} placeholder="Search customers..." className="h-10 w-full rounded-[9px] border border-slate-200 bg-white pl-9 pr-3 text-[12px] text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
-            </label>
+            <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
+              <label className="relative block w-full lg:w-[280px]">
+                <span className="sr-only">Search customers</span>
+                <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                <input aria-label="Search customers" value={customerQuery} onChange={(event) => setCustomerQuery(event.target.value)} placeholder="Search customers..." className="h-10 w-full rounded-[9px] border border-slate-200 bg-white pl-9 pr-8 text-[12px] text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70"/>
+                {customerQuery && <button type="button" aria-label="Clear customer search" onClick={() => setCustomerQuery("")} className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700">×</button>}
+              </label>
+              <label className="block w-full sm:w-[160px]">
+                <span className="sr-only">Filter customers by payment terms</span>
+                <select aria-label="Filter customers by payment terms" value={customerTermsFilter} onChange={(event) => setCustomerTermsFilter(event.target.value)} className="h-10 w-full rounded-[9px] border border-slate-200 bg-white px-3 text-[11px] font-semibold text-slate-700 outline-none transition hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70">
+                  <option value="All">All terms</option>
+                  {PAYMENT_TERMS.map((term) => <option key={term} value={term}>{term}</option>)}
+                </select>
+              </label>
+            </div>
           </div>
 
           <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -817,7 +839,7 @@ export default function WorkspaceClient({
                 {tab}<span className="ml-1.5 rounded-full bg-white/80 px-1.5 py-0.5 text-[9px]">{counts[tab]}</span>
               </button>)}
             </div> : <p className="text-[10px] font-semibold text-slate-500">Showing active customer records</p>}
-            <p className="text-[10px] text-slate-400">Showing <strong className="text-slate-700">{visibleCustomers.length}</strong> of {role === "User" ? activeCount : customerTab === "All" ? customers.length : counts[customerTab]}</p>
+            <p className="text-[10px] text-slate-400">Showing <strong className="text-slate-700">{visibleCustomers.length}</strong> of {!canFilterCustomers ? activeCount : customerTab === "All" ? customers.length : counts[customerTab]}</p>
           </div>
 
           <div className="overflow-x-auto">
@@ -856,10 +878,10 @@ export default function WorkspaceClient({
             ) : (
               <div className="px-5 py-12 text-center">
                 <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400"><Icon name="users" size={17}/></span>
-                <p className="mt-3 text-[11px] font-semibold text-slate-800">{customers.length === 0 ? "No customer records yet" : role === "User" && activeCount === 0 ? "No active customers available" : customerQuery.trim() ? "No customers match your search" : `No ${customerTab.toLowerCase()} customers`}</p>
-                <p className="mt-1 text-[9px] text-slate-500">{customers.length === 0 ? "Add a customer to start your directory." : role === "User" && activeCount === 0 ? "There are no active customer records available in this preview." : customerQuery.trim() ? "Try another name, number, address, or payment term." : "Adjust the status filter to see other customer records."}</p>
+                <p className="mt-3 text-[11px] font-semibold text-slate-800">{customers.length === 0 ? "No customer records yet" : !canFilterCustomers && activeCount === 0 ? "No active customers available" : customerQuery.trim() ? "No customers match your search" : `No ${customerTab.toLowerCase()} customers`}</p>
+                <p className="mt-1 text-[9px] text-slate-500">{customers.length === 0 ? "Add a customer to start your directory." : !canFilterCustomers && activeCount === 0 ? "There are no active customer records available for your account." : customerQuery.trim() ? "Try another name, number, address, or payment term." : "Adjust the status filter to see other customer records."}</p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  {customers.length === 0 && canRight("add_customer") ? <button type="button" onClick={() => { setCustomerFormError(""); setIsAddingCustomer(true); }} className="h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first customer</button> : customerQuery.trim() || (canFilterCustomers && customerTab !== "All") ? <button type="button" onClick={() => { setCustomerQuery(""); setCustomerTab("All"); }} className="h-8 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search and filters</button> : null}
+                  {customers.length === 0 && !customerQuery.trim() && customerTermsFilter === "All" && canRight("add_customer") ? <button type="button" onClick={() => { setCustomerFormError(""); setIsAddingCustomer(true); }} className="h-8 rounded-[8px] bg-[#2563eb] px-3 text-[9px] font-bold text-white hover:bg-[#1d4ed8]">Add first customer</button> : customerQuery.trim() || customerTermsFilter !== "All" || (canFilterCustomers && customerTab !== "All") ? <button type="button" onClick={() => { setCustomerQuery(""); setCustomerTermsFilter("All"); setCustomerTab("All"); }} className="h-8 rounded-[8px] border border-slate-200 bg-white px-3 text-[9px] font-bold text-slate-600 hover:bg-slate-50">Clear search and filters</button> : null}
                 </div>
               </div>
             )}

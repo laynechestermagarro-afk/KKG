@@ -1,30 +1,40 @@
 import { NextResponse } from "next/server";
 import { hasAnyRight, requireAppUser, writeAudit } from "@/lib/auth/require-app-user";
-import { validateCustomer } from "@/lib/catalog-validation";
+import { PAYMENT_TERMS, validateCustomer } from "@/lib/catalog-validation";
 
 const CUSTOMER_RIGHTS = ["add_customer", "edit_customer", "delete_customer"];
 const SALES_READ_RIGHTS = ["add_sale", "edit_sale", "view_sale_detail", "add_sale_detail", "edit_sale_detail", "delete_sale_detail"];
+const ALLOWED_STATUSES = new Set(["Active", "Inactive", "All"]);
 const stamp = (verb: string, name: string) => `${verb} ${name} ${new Date().toISOString()}`;
 
 export async function GET(request: Request) {
   const auth = await requireAppUser();
-  if ("response" in auth) return auth.response;
+  if ("response" in auth && auth.response) return auth.response;
   const hasCustomerRights = await hasAnyRight(auth, CUSTOMER_RIGHTS);
   const hasSalesRights = await hasAnyRight(auth, SALES_READ_RIGHTS);
   if (!hasCustomerRights && !hasSalesRights) return NextResponse.json({ error: "You do not have customer access." }, { status: 403 });
   const canSeeDeleted = auth.user.role !== "user" || await hasAnyRight(auth, ["edit_customer"]);
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
-  const status = url.searchParams.get("status") ?? "Active";
-  const includeDeleted = status !== "Active";
+  const rawStatus = url.searchParams.get("status") ?? "Active";
+  const status = ALLOWED_STATUSES.has(rawStatus) ? rawStatus : "Active";
+  const rawTerms = (url.searchParams.get("pay_terms") ?? "").trim();
+  if (rawTerms && rawTerms !== "All" && !(PAYMENT_TERMS as readonly string[]).includes(rawTerms)) {
+    return NextResponse.json({ error: "Choose a supported payment term filter." }, { status: 400 });
+  }
+  const includeDeleted = canSeeDeleted && status !== "Active";
   const { data, error } = await auth.admin.rpc("search_customers", { p_query: query, p_include_deleted: includeDeleted });
   if (error) return NextResponse.json({ error: "Could not load customers." }, { status: 500 });
-  const customers = ((data ?? []) as { is_deleted: boolean }[]).filter((row) => {
-    if (status === "All") return canSeeDeleted || !row.is_deleted;
-    if (status === "Inactive") return canSeeDeleted && row.is_deleted;
-    return !row.is_deleted;
+  const customers = ((data ?? []) as { is_deleted: boolean; pay_terms: string }[]).filter((row) => {
+    const statusMatch = status === "All"
+      ? canSeeDeleted || !row.is_deleted
+      : status === "Inactive"
+        ? canSeeDeleted && row.is_deleted
+        : !row.is_deleted;
+    const termsMatch = !rawTerms || rawTerms === "All" || row.pay_terms === rawTerms;
+    return statusMatch && termsMatch;
   });
-  return NextResponse.json({ customers });
+  return NextResponse.json({ customers, meta: { total: customers.length, canSeeDeleted } });
 }
 
 export async function POST(request: Request) {
